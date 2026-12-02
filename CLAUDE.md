@@ -213,8 +213,12 @@ sklearn's bundled `load_*` (iris, wine, breast_cancer, diabetes, digits) and
    `index.html` and solve the new problem once.
 
 Flashcards: add `RECALL_EXTRA` / `PREDICT` entries in `content/cards.py`
-(new ids `rx-NNN` / `po-NNN`). Never write predict-card outputs by hand: the
-build runs the snippet. Playground prompts: `content/playground.py`; each
+(new ids `rx-NNN` / `po-NNN`), each with a `level` (`basics`, `core` or
+`advanced`; the build rejects anything else) and a short `topic`. The
+Flashcards page filters decks by type x level x section and has a Browse mode;
+cards generated from problems take their level from the difficulty (Easy ->
+basics, Medium -> core, Hard -> advanced). Never write predict-card outputs by
+hand: the build runs the snippet. Playground prompts: `content/playground.py`; each
 step's code must run without errors or warnings in the preloaded namespace.
 
 ## Gotchas learned building this
@@ -230,6 +234,18 @@ step's code must run without errors or warnings in the preloaded namespace.
 - Pyodide emits internal warnings that the harness ignores
   (`IGNORED_WARNINGS`): matplotlib's float-coordinate deprecation, seaborn's
   `vert` PendingDeprecationWarning, `JsProxy.as_object_map`.
+- Time zones: Pyodide ships no zone database. `build.py` adds `tzdata` to a
+  problem's `needs` when its code uses `tz_localize`/`tz_convert`/`zoneinfo`,
+  the worker loads it for such jobs, and `tools/run_pyodide.mjs` preloads it
+  for validation (`tzdata` is also in `requirements-validate.txt`).
+- Progress lives in localStorage under `dsdrill.v1` (`STORE_KEY`): never rename
+  it or any problem/card id, or users lose progress. Optional cross-device sync
+  (menu > Sync) stores a copy in a private GitHub gist (`leetstats-progress.json`)
+  using a token kept under the separate key `leetstats.sync` (never exported or
+  synced). `mergeProgress()` must stay idempotent: newest activity wins per
+  problem/card, counters take the max, drafts keep the local copy.
+- Problem sections are data-driven (`SECTIONS` in `_meta.py`); the app adds a
+  newly introduced section to existing users' Today selection once.
 - file:// constraints: the worker is a classic Blob worker with
   `importScripts` shadowed so `pyodide.mjs` loads via dynamic `import()`
   (module workers from blob URLs don't start on file:// pages).

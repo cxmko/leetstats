@@ -71,10 +71,14 @@ const PATH = PROBS.map((p) => p.id);
 const SECTIONS = DATA.sections.filter((s) => PROBS.some((p) => p.section === s.key));
 const SEC_TITLE = Object.fromEntries(DATA.sections.map((s) => [s.key, s.title]));
 const CHAINS = (DATA.sections.find((s) => s.key === "chains") || {}).chains || {};
+const CARD_LEVELS = [["basics", "Basics"], ["core", "Core"], ["advanced", "Advanced"]];
+const LEVEL_TITLE = Object.fromEntries(CARD_LEVELS);
+const LEVEL_OF_DIFF = { Easy: "basics", Medium: "core", Hard: "advanced" };
 const ALL_CARDS = [
-  ...PROBS.map((p) => ({ id: "rc:" + p.id, type: "recall", section: p.section, front: p.recall, back: p.hint2, pid: p.id })),
-  ...DATA.cards.recall_extra.map((c) => ({ ...c, type: "recall", extra: true })),
-  ...DATA.cards.predict.map((c) => ({ ...c, type: "predict" })),
+  ...PROBS.map((p) => ({ id: "rc:" + p.id, type: "recall", section: p.section, level: LEVEL_OF_DIFF[p.difficulty] || "core",
+    topic: p.tags[0] || "", front: p.recall, back: p.hint2, pid: p.id })),
+  ...DATA.cards.recall_extra.map((c) => ({ level: "core", ...c, type: "recall", extra: true })),
+  ...DATA.cards.predict.map((c) => ({ level: "core", ...c, type: "predict" })),
 ];
 const CARD_BY_ID = Object.fromEntries(ALL_CARDS.map((c) => [c.id, c]));
 const RUBRIC = [
@@ -90,7 +94,9 @@ const RUBRIC = [
 // ===========================================================================
 // Store (localStorage; every access wrapped in try/catch)
 // ===========================================================================
+// NEVER change STORE_KEY or problem/card ids: saved progress is keyed by them.
 const STORE_KEY = "dsdrill.v1";   // kept from the old name "DS Drill" so saved progress carries over
+let afterSave = null;             // set by Sync: called after every successful local save
 const Store = (() => {
   let mem = null, timer = null, ok = true;
   const defaults = () => ({
@@ -114,6 +120,7 @@ const Store = (() => {
   function flush() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(mem)); ok = true; }
     catch (e) { if (ok) toast("Could not save progress (storage blocked or full). Export to keep it."); ok = false; }
+    if (afterSave) afterSave();
   }
   function save(immediate) { clearTimeout(timer); if (immediate) flush(); else timer = setTimeout(flush, 250); }
   function replace(obj) { mem = merge(defaults(), obj); flush(); }
@@ -121,6 +128,150 @@ const Store = (() => {
 })();
 const S = () => Store.d;
 window.addEventListener("beforeunload", () => Store.save(true));
+// Ask the browser not to evict this site's storage under pressure (no prompt in most browsers).
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* ignore */ }
+
+// ===========================================================================
+// Cross-device sync: a private GitHub gist holds a copy of the progress.
+// The token and gist id stay on this device (separate key, never exported or synced).
+// Every sync = pull, merge (newest activity wins per problem/card), save, push.
+// ===========================================================================
+const SYNC_KEY = "leetstats.sync";
+const SYNC_FILE = "leetstats-progress.json";
+function problemActivity(p) {
+  return Math.max(p.lastSeen || 0, (p.srs && p.srs.last) || 0, (p.last && p.last.t) || 0, p.lastPassAt || 0, p.lastFailAt || 0, p.solvedAt || 0);
+}
+// Merge `remote` progress into `local` (in place). Idempotent: merging the same data twice changes nothing.
+function mergeProgress(local, remote) {
+  let changed = false;
+  const lp = local.problems || (local.problems = {}), rp = remote.problems || {};
+  for (const [id, r] of Object.entries(rp)) {
+    const l = lp[id];
+    if (!l) { lp[id] = r; changed = true; continue; }
+    if (problemActivity(r) > problemActivity(l)) {
+      const keep = { firstSolvedAt: l.firstSolvedAt, firstTry: l.firstTry };
+      lp[id] = { ...r };
+      if (keep.firstSolvedAt && (!r.firstSolvedAt || keep.firstSolvedAt < r.firstSolvedAt)) Object.assign(lp[id], keep);
+      changed = true;
+    }
+    const m = lp[id];
+    for (const k of ["attempts", "passes", "fails", "runs", "peeks", "hintsUsed"]) {
+      const v = Math.max(l[k] || 0, r[k] || 0);
+      if ((m[k] || 0) !== v) { m[k] = v; changed = true; }
+    }
+    const solved = Math.max(l.solvedAt || 0, r.solvedAt || 0);
+    if (solved && m.solvedAt !== solved) { m.solvedAt = solved; changed = true; }
+  }
+  const lc = local.cards || (local.cards = {}), rc = remote.cards || {};
+  for (const [id, r] of Object.entries(rc)) {
+    const l = lc[id];
+    if (!l || (r.last || 0) > (l.last || 0)) { lc[id] = r; changed = true; }
+  }
+  const ld = local.days || (local.days = {}), rd = remote.days || {};
+  for (const [k, r] of Object.entries(rd)) {
+    const l = ld[k] || (ld[k] = {});
+    for (const [f, v] of Object.entries(r)) if (typeof v === "number" && v > (l[f] || 0)) { l[f] = v; changed = true; }
+  }
+  for (const key of ["drafts", "reviewDrafts", "pgDrafts"]) {      // keep this device's drafts, add missing ones
+    const l = local[key] || (local[key] = {});
+    for (const [id, v] of Object.entries(remote[key] || {})) if (!(id in l)) { l[id] = v; changed = true; }
+  }
+  const seen = new Set((local.mock || []).map((a) => a.start));
+  for (const a of remote.mock || []) if (!seen.has(a.start)) { (local.mock || (local.mock = [])).push(a); changed = true; }
+  if (changed && local.mock) local.mock.sort((a, b) => (a.start || 0) - (b.start || 0));
+  if (remote.created && (!local.created || remote.created < local.created)) local.created = remote.created;
+  return changed;
+}
+const Sync = (() => {
+  let cfg = null, busy = false, dirty = false, timer = null, again = false;
+  const listeners = new Set();
+  function loadCfg() { try { cfg = JSON.parse(localStorage.getItem(SYNC_KEY) || "null"); } catch (e) { cfg = null; } }
+  function saveCfg() { try { if (cfg) localStorage.setItem(SYNC_KEY, JSON.stringify(cfg)); else localStorage.removeItem(SYNC_KEY); } catch (e) { /* ignore */ } }
+  const emit = () => listeners.forEach((f) => { try { f(); } catch (e) { /* ignore */ } });
+  async function api(path, opts = {}) {
+    const headers = { Accept: "application/vnd.github+json", Authorization: "Bearer " + cfg.token };
+    if (opts.body) headers["Content-Type"] = "application/json";
+    const r = await fetch("https://api.github.com" + path, { ...opts, headers, cache: "no-store" });
+    if (!r.ok) {
+      const msg = r.status === 401 ? "the token was rejected (expired or revoked?)"
+        : r.status === 403 || r.status === 404 ? "the token can't access gists (it needs the gist permission)" : `GitHub answered ${r.status}`;
+      throw new Error(msg);
+    }
+    return r.json();
+  }
+  const payload = () => JSON.stringify({ app: "leetstats", synced: new Date().toISOString(), data: S() });
+  async function findOrCreate() {
+    for (let page = 1; page <= 10; page++) {
+      const list = await api(`/gists?per_page=100&page=${page}`);
+      const g = list.find((x) => x.files && x.files[SYNC_FILE]);
+      if (g) return g.id;
+      if (list.length < 100) break;
+    }
+    const g = await api("/gists", { method: "POST", body: JSON.stringify({
+      description: "LeetStats progress (synced between devices)", public: false, files: { [SYNC_FILE]: { content: payload() } } }) });
+    return g.id;
+  }
+  async function pull() {
+    const g = await api(`/gists/${cfg.gist}`);
+    const f = g.files && g.files[SYNC_FILE];
+    if (!f) return null;
+    const text = f.truncated ? await (await fetch(f.raw_url, { cache: "no-store" })).text() : f.content;
+    const obj = JSON.parse(text);
+    return obj && (obj.data || obj);
+  }
+  async function now_(why) {
+    if (!cfg || !cfg.token) return false;
+    if (busy) { again = true; return false; }
+    busy = true; cfg.state = "syncing"; emit();
+    let changed = false;
+    try {
+      if (!cfg.gist) { cfg.gist = await findOrCreate(); saveCfg(); }
+      const remote = await pull();
+      dirty = false;
+      if (remote && remote.problems) changed = mergeProgress(S(), remote);
+      if (changed) Store.save(true);
+      await api(`/gists/${cfg.gist}`, { method: "PATCH", body: JSON.stringify({ files: { [SYNC_FILE]: { content: payload() } } }) });
+      cfg.lastSync = Date.now(); cfg.error = null; cfg.state = "ok";
+    } catch (e) {
+      cfg.error = String((e && e.message) || e); cfg.state = "error"; dirty = true;
+    } finally {
+      busy = false; saveCfg(); emit();
+    }
+    if (changed) { updateBadges(); if ($("#modal").hidden) route(); }
+    if (again) { again = false; schedule(2000); }
+    return changed;
+  }
+  function schedule(ms) { clearTimeout(timer); timer = setTimeout(() => now_("scheduled"), ms); }
+  function onSaved() {
+    if (!cfg || !cfg.token) return;
+    dirty = true;
+    if (busy) again = true; else schedule(15000);
+  }
+  function init() {
+    loadCfg();
+    afterSave = onSaved;
+    document.addEventListener("visibilitychange", () => {
+      if (!cfg || !cfg.token) return;
+      if (document.visibilityState === "hidden") { if (dirty) { clearTimeout(timer); now_("hidden"); } }
+      else schedule(500);                            // back on this tab: fetch the other device's progress
+    });
+    setInterval(() => { if (cfg && cfg.token && dirty) now_("interval"); }, 120e3);
+    if (cfg && cfg.token) now_("start");
+  }
+  async function connect(token) {
+    cfg = { token: token.trim(), gist: null };
+    try {
+      const me = await api("/user");
+      cfg.login = me.login;
+    } catch (e) { cfg = null; throw e; }
+    saveCfg();
+    const changed = await now_("connect");
+    if (cfg && cfg.state === "error") throw new Error(cfg.error);
+    return changed;
+  }
+  function disconnect() { cfg = null; saveCfg(); clearTimeout(timer); emit(); }
+  return { init, connect, disconnect, now: now_, get cfg() { return cfg; }, on: (f) => listeners.add(f) };
+})();
 
 // ===========================================================================
 // Progress + spaced repetition (shared by problems and flashcards)
@@ -737,6 +888,14 @@ function queueItemDone(q, id) {
 function todaySettings() {
   const s = S().settings;
   if (!Array.isArray(s.todaySections)) s.todaySections = SECTIONS.map((x) => x.key);
+  // sections added in a later build join Today automatically (the user can still switch them off)
+  if (!Array.isArray(s.knownSections)) s.knownSections = SECTIONS.map((x) => x.key).filter((k) => k !== "python" || s.todaySections.includes(k));
+  const added = SECTIONS.map((x) => x.key).filter((k) => !s.knownSections.includes(k));
+  if (added.length) {
+    s.todaySections.push(...added.filter((k) => !s.todaySections.includes(k)));
+    s.knownSections.push(...added);
+    Store.save();
+  }
   if (typeof s.newPerSection !== "number") s.newPerSection = 1;
   return { secs: SECTIONS.map((x) => x.key).filter((k) => s.todaySections.includes(k)), per: s.newPerSection };
 }
@@ -865,50 +1024,101 @@ function renderReview() {
 // ===========================================================================
 // Flashcards (no Python needed)
 // ===========================================================================
-const fc = { deck: null, card: null, shown: false, session: 0 };
-function cardQueue(deck) {
+const fc = { deck: null, card: null, shown: false, session: 0, browse: false };
+const CARD_TYPES = [["all", "All types"], ["recall", "Recall"], ["predict", "Predict output"]];
+const LEVEL_RANK = { basics: 0, core: 1, advanced: 2 };
+// Deck = type x level x section. Older saves stored a single `deck` (type or section): migrate it once.
+function cardFilter() {
+  const s = S().settings;
+  if (!s.cardType) {
+    const d = s.deck || "all";
+    s.cardType = d === "recall" || d === "predict" ? d : "all";
+    s.cardSection = DATA.sections.some((x) => x.key === d) ? d : "";
+    s.cardLevel = "all";
+  }
+  return { type: s.cardType, level: s.cardLevel || "all", section: s.cardSection || "" };
+}
+function cardMatches(c, f) {
+  return (f.type === "all" || c.type === f.type) && (f.level === "all" || c.level === f.level) && (!f.section || c.section === f.section);
+}
+function cardQueue(f) {
+  if (!f || f === "all") f = { type: "all", level: "all", section: "" };
   const t = now(), cs = S().cards;
-  const inDeck = ALL_CARDS.filter((c) => deck === "all" || (deck === "recall" ? c.type === "recall" : deck === "predict" ? c.type === "predict" : c.section === deck));
+  const inDeck = ALL_CARDS.filter((c) => cardMatches(c, f));
   const due = inDeck.filter((c) => cs[c.id] && cs[c.id].due <= t).sort((a, b) => cs[a.id].due - cs[b.id].due);
-  const fresh = inDeck.filter((c) => !cs[c.id]);
+  // new cards: basics first, then core, then advanced (stable within a level)
+  const fresh = inDeck.filter((c) => !cs[c.id]).map((c, i) => [c, i])
+    .sort((a, b) => (LEVEL_RANK[a[0].level] - LEVEL_RANK[b[0].level]) || a[1] - b[1]).map((x) => x[0]);
   const left = Math.max(0, S().settings.cardsNewPerDay - (day().newCards || 0));
-  return { due, fresh: fresh.slice(0, left), freshTotal: fresh.length, total: inDeck.length };
+  const seen = inDeck.length - fresh.length;
+  return { due, fresh: fresh.slice(0, left), freshTotal: fresh.length, total: inDeck.length, seen, cards: inDeck };
+}
+function cardAnswerHtml(card) {
+  return card.type === "predict"
+    ? `<div class="io-label">Output</div><pre class="out">${esc(card.output)}</pre>${card.note ? `<div class="note">${card.note}</div>` : ""}`
+    : `${codeBlock(card.back)}${card.pid ? `<div class="small"><a href="#problems/${card.pid}">Open the problem ›</a></div>` : ""}${card.note ? `<div class="note">${esc(card.note)}</div>` : ""}`;
+}
+function cardBrowseHtml(cards) {
+  if (!cards.length) return `<div class="fc empty"><div class="big">∅</div><h2>No cards</h2><p>No card matches these filters.</p></div>`;
+  const groups = new Map();
+  [...cards].sort((a, b) => (a.section < b.section ? -1 : a.section > b.section ? 1 : 0) || (LEVEL_RANK[a.level] - LEVEL_RANK[b.level]))
+    .forEach((c) => {
+      const k = `${SEC_TITLE[c.section] || c.section} · ${LEVEL_TITLE[c.level]}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(c);
+    });
+  const cs = S().cards;
+  return `<div class="fc-browse"><p class="muted small">Click a card to see its answer. Browsing doesn't change your schedule.</p>${[...groups].map(([g, list]) =>
+    `<h3>${esc(g)} <span class="muted small">${list.length}</span></h3>${list.map((c) => `<details class="fc-item">
+      <summary>${c.type === "predict" ? `<span class="ptag">predict</span>` : ""}${esc(c.type === "predict" ? c.code.split("\n").find((l) => l.trim()) || "" : c.front)}
+        ${c.topic ? `<span class="tag">${esc(c.topic)}</span>` : ""}${cs[c.id] ? "" : `<span class="dot-new" title="not studied yet"></span>`}</summary>
+      <div class="fc-item-body">${c.type === "predict" ? codeBlock(c.code) : ""}${cardAnswerHtml(c)}</div></details>`).join("")}`).join("")}</div>`;
 }
 function renderCards() {
-  const el = $("#view-cards"), deck = S().settings.deck || "all", q = cardQueue(deck);
-  const decks = [["all", "All"], ["recall", "Recall"], ["predict", "Predict output"]];
-  const card = q.due[0] || q.fresh[0] || null;
+  const el = $("#view-cards"), f = cardFilter(), q = cardQueue(f);
+  const count = (patch) => ALL_CARDS.filter((c) => cardMatches(c, { ...f, ...patch })).length;
+  const seg = (attr, items, cur) => `<div class="seg">${items.map(([k, l]) =>
+    `<button data-${attr}="${k}" class="${cur === k ? "on" : ""}">${l} <span class="cnt">${count({ [attr === "ctype" ? "type" : "level"]: k })}</span></button>`).join("")}</div>`;
+  const card = fc.browse ? null : q.due[0] || q.fresh[0] || null;
   fc.card = card; fc.shown = false;
   let body;
-  if (!card) {
-    body = `<div class="fc empty"><div class="big">✓</div><h2>No cards due</h2><p>${q.freshTotal ? `New-card limit reached for today (${S().settings.cardsNewPerDay}/day).` : "You've seen every card in this deck."}</p>
-      <p class="small"><label>New cards per day <input type="number" id="fc-n" min="0" max="200" value="${S().settings.cardsNewPerDay}" style="width:64px;padding:3px 6px"></label></p></div>`;
+  if (fc.browse) {
+    body = cardBrowseHtml(q.cards);
+  } else if (!card) {
+    body = `<div class="fc empty"><div class="big">✓</div><h2>No cards due</h2><p>${q.freshTotal ? `New-card limit reached for today (${S().settings.cardsNewPerDay}/day). Raise it above, or browse the deck.` : q.total ? "You've seen every card in this deck." : "No card matches these filters."}</p></div>`;
   } else {
     const srs = S().cards[card.id];
     const kind = card.type === "predict" ? "Predict the output" : "Recall the one-liner";
     const front = card.type === "predict"
       ? `${codeBlock(card.code)}<div class="ask">What does this print or show? Say it out loud, then reveal.</div>`
       : `<div class="front">${esc(card.front)}</div><div class="ask">Write the idiomatic call (in your head or on paper), then reveal.</div>`;
-    const back = card.type === "predict"
-      ? `<div class="io-label">Output</div><pre class="out">${esc(card.output)}</pre>${card.note ? `<div class="note">${card.note}</div>` : ""}`
-      : `${codeBlock(card.back)}${card.pid ? `<div class="small"><a href="#problems/${card.pid}">Open the problem ›</a></div>` : ""}${card.note ? `<div class="note">${esc(card.note)}</div>` : ""}`;
-    body = `<div class="fc"><div class="kind">${kind}<span class="tag">${esc(SEC_TITLE[card.section] || card.section || "")}</span>${card.topic ? `<span class="tag">${esc(card.topic)}</span>` : ""}${srs ? "" : `<span class="new-badge">NEW</span>`}</div>
-      ${front}<div class="answer" id="fc-answer" hidden>${back}</div><div class="grow"></div>
+    body = `<div class="fc"><div class="kind">${kind}<span class="lvl ${card.level}">${LEVEL_TITLE[card.level] || ""}</span><span class="tag">${esc(SEC_TITLE[card.section] || card.section || "")}</span>${card.topic ? `<span class="tag">${esc(card.topic)}</span>` : ""}${srs ? "" : `<span class="new-badge">NEW</span>`}</div>
+      ${front}<div class="answer" id="fc-answer" hidden>${cardAnswerHtml(card)}</div><div class="grow"></div>
       <button class="btn primary reveal-btn" id="fc-reveal">Show answer <kbd>Space</kbd></button>
       <div class="rate" id="fc-rate" hidden>
         ${["again", "hard", "good", "easy"].map((r, i) => `<button class="${r}" data-rate="${r}">${r[0].toUpperCase() + r.slice(1)} <kbd>${i + 1}</kbd><small>${previewInterval(srs, r)}</small></button>`).join("")}
       </div></div>`;
   }
+  const secOpts = DATA.sections.map((s) => [s.key, s.title, count({ section: s.key })]).filter((x) => x[2]);
   el.innerHTML = `<div class="fc-wrap">
-    <div class="page-title"><h1>Flashcards</h1><span class="muted">${q.due.length} due · ${q.fresh.length} new today · ${q.total} in deck</span></div>
-    <div class="fc-bar"><div class="seg">${decks.map(([k, l]) => `<button data-deck="${k}" class="${deck === k ? "on" : ""}">${l}</button>`).join("")}</div>
-      <select id="fc-sec" aria-label="Section deck"><option value="">By section…</option>${SECTIONS.map((s) => `<option value="${s.key}" ${deck === s.key ? "selected" : ""}>${esc(s.title)}</option>`).join("")}</select>
-      <span class="grow"></span><span class="muted small">Same spaced-repetition scheduler as problems</span></div>
+    <div class="page-title"><h1>Flashcards</h1><span class="muted">${q.due.length} due · ${q.fresh.length} new today · ${q.seen}/${q.total} studied in this deck</span></div>
+    <div class="fc-bar">${seg("ctype", CARD_TYPES, f.type)}${seg("clevel", [["all", "All levels"], ...CARD_LEVELS], f.level)}</div>
+    <div class="fc-bar">
+      <select id="fc-sec" aria-label="Section"><option value="">All sections (${count({ section: "" })})</option>${secOpts.map(([k, t, n]) => `<option value="${k}" ${f.section === k ? "selected" : ""}>${esc(t)} (${n})</option>`).join("")}</select>
+      <label class="small muted">New per day <input type="number" id="fc-n" min="0" max="500" value="${S().settings.cardsNewPerDay}" style="width:62px;padding:3px 6px"></label>
+      <span class="grow"></span>
+      <div class="seg"><button data-fcmode="study" class="${fc.browse ? "" : "on"}">Study</button><button data-fcmode="browse" class="${fc.browse ? "on" : ""}">Browse</button></div></div>
     ${body}</div>`;
-  highlight(el);
-  $$("[data-deck]", el).forEach((b) => (b.onclick = () => { S().settings.deck = b.dataset.deck; Store.save(); renderCards(); }));
-  $("#fc-sec").onchange = (e) => { if (e.target.value) { S().settings.deck = e.target.value; Store.save(); renderCards(); } };
-  const n = $("#fc-n"); if (n) n.onchange = (e) => { S().settings.cardsNewPerDay = Math.max(0, +e.target.value || 0); Store.save(); renderCards(); };
+  if (fc.browse) {
+    $$("details.fc-item", el).forEach((d) => d.addEventListener("toggle", () => { if (d.open) highlight(d); }));
+  } else {
+    highlight(el);
+  }
+  $$("[data-ctype]", el).forEach((b) => (b.onclick = () => { S().settings.cardType = b.dataset.ctype; Store.save(); renderCards(); }));
+  $$("[data-clevel]", el).forEach((b) => (b.onclick = () => { S().settings.cardLevel = b.dataset.clevel; Store.save(); renderCards(); }));
+  $$("[data-fcmode]", el).forEach((b) => (b.onclick = () => { fc.browse = b.dataset.fcmode === "browse"; renderCards(); }));
+  $("#fc-sec").onchange = (e) => { S().settings.cardSection = e.target.value; Store.save(); renderCards(); };
+  $("#fc-n").onchange = (e) => { S().settings.cardsNewPerDay = Math.max(0, +e.target.value || 0); Store.save(); renderCards(); };
   const rv = $("#fc-reveal"); if (rv) rv.onclick = revealCard;
   $$("[data-rate]", el).forEach((b) => (b.onclick = () => rateCard(b.dataset.rate)));
 }
@@ -1221,8 +1431,68 @@ function initMenu() {
   $("#import-file").onchange = importFile;
   $("#py-pill").onclick = pyDetails;
 }
+function syncLabel() {
+  const c = Sync.cfg, b = $("#menu-sync");
+  if (!b) return;
+  b.textContent = !c || !c.token ? "Sync across devices…"
+    : c.state === "error" ? "Sync: error (click)" : c.state === "syncing" ? "Sync: syncing…"
+    : `Sync: on · ${c.lastSync ? fmtAgo(c.lastSync) : "pending"}`;
+}
+function fmtAgo(t) {
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
+}
+function syncDialog() {
+  const c = Sync.cfg;
+  if (c && c.token) {
+    const gistUrl = c.gist ? `https://gist.github.com/${encodeURIComponent(c.login || "")}/${encodeURIComponent(c.gist)}` : null;
+    modal(`<h2>Sync is on</h2>
+      <p>Signed in to GitHub as <b>${esc(c.login || "?")}</b>. Last sync: ${c.lastSync ? new Date(c.lastSync).toLocaleString() : "not yet"}.</p>
+      ${c.error ? `<p class="verdict bad" style="margin:6px 0">Last attempt failed: ${esc(c.error)}</p>` : ""}
+      <p class="small muted">Progress syncs when the page opens, a few seconds after you solve or rate something, and when you switch tabs or apps.
+        Each problem and card keeps its most recent activity across devices. ${gistUrl ? `Stored in <a href="${gistUrl}" target="_blank" rel="noopener">a private gist</a>.` : ""}</p>
+      <div class="acts"><button class="btn" id="sync-off">Disconnect this device</button><span class="grow"></span>
+        <button class="btn" data-close>Close</button><button class="btn primary" id="sync-now">Sync now</button></div>`, {
+      onOpen: (close) => {
+        $("#sync-now").onclick = async () => { $("#sync-now").disabled = true; await Sync.now("button"); close(); route(); toast(Sync.cfg && Sync.cfg.error ? "Sync failed: " + Sync.cfg.error : "Synced", 3000); };
+        $("#sync-off").onclick = async () => {
+          if (await confirmBox("Disconnect sync on this device?", "Your progress stays in this browser and in the gist; this device just stops syncing and forgets the token.", "Disconnect")) { Sync.disconnect(); toast("Sync disconnected on this device"); }
+        };
+      },
+    });
+    return;
+  }
+  modal(`<h2>Sync progress between devices</h2>
+    <p>Progress is saved in this browser and survives updates to the site. To share it between your phone and computer, and keep a backup that survives clearing the browser, store a copy in a private GitHub gist:</p>
+    <ol class="small">
+      <li>Open <a href="https://github.com/settings/tokens/new?scopes=gist&description=LeetStats%20sync" target="_blank" rel="noopener">GitHub › new token (classic)</a>. Keep only the <b>gist</b> scope ticked, pick an expiry, then <b>Generate token</b> and copy it.</li>
+      <li>Paste it below and press <b>Connect</b>. Do the same on your other devices with the same token (save it in your password manager).</li>
+    </ol>
+    <input type="password" id="sync-token" placeholder="ghp_…" autocomplete="off" spellcheck="false" style="width:100%;padding:7px 9px;font-family:var(--mono)">
+    <p class="small muted">The token stays on this device only: it is not exported and not written to the synced file, and the gist scope only lets it read and write your gists. When two devices disagree, each problem and card keeps its most recent activity.</p>
+    <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="sync-go">Connect</button></div>`, {
+    onOpen: (close) => {
+      const go = async () => {
+        const tok = $("#sync-token").value.trim();
+        if (!tok) { $("#sync-token").focus(); return; }
+        $("#sync-go").disabled = true; $("#sync-go").textContent = "Connecting…";
+        try {
+          const changed = await Sync.connect(tok);
+          close(); route(); toast(changed ? "Sync on: progress from your other device was merged in" : "Sync on", 3500);
+        } catch (e) {
+          $("#sync-go").disabled = false; $("#sync-go").textContent = "Connect";
+          toast("Could not connect: " + e.message, 5000);
+        }
+      };
+      $("#sync-go").onclick = go;
+      $("#sync-token").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+      setTimeout(() => $("#sync-token").focus(), 50);
+    },
+  });
+}
 function menuAct(a) {
-  if (a === "copy-stats") copyStats();
+  if (a === "sync") syncDialog();
+  else if (a === "copy-stats") copyStats();
   else if (a === "export") {
     Store.save(true);
     const blob = new Blob([JSON.stringify({ app: "leetstats", exported: new Date().toISOString(), data: S() }, null, 1)], { type: "application/json" });
@@ -1242,7 +1512,7 @@ function menuAct(a) {
   } else if (a === "about") {
     const counts = SECTIONS.map((s) => `${esc(s.title)}: ${PROBS.filter((p) => p.section === s.key).length}`).join(" · ");
     modal(`<h2>About this build</h2><p>${PROBS.length} problems (${counts}); ${ALL_CARDS.length} flashcards; ${DATA.playground.length} playground prompts.</p>
-      <p class="small muted">Built ${esc(DATA.built)} · Pyodide ${esc(DATA.pyodide.version)} (seaborn ${esc(DATA.pyodide.seaborn)} via micropip) · progress is stored in this browser under <code>${STORE_KEY}</code>${Store.ok ? "" : " (storage currently unavailable!)"}.</p>
+      <p class="small muted">Built ${esc(DATA.built)} · Pyodide ${esc(DATA.pyodide.version)} (seaborn ${esc(DATA.pyodide.seaborn)} via micropip) · progress is stored in this browser under <code>${STORE_KEY}</code>${Store.ok ? "" : " (storage currently unavailable!)"}${Sync.cfg && Sync.cfg.token ? " and synced to a private GitHub gist" : ""}.</p>
       <div class="acts"><button class="btn" data-close>Close</button></div>`);
   }
 }
@@ -1294,6 +1564,8 @@ function showView(name) {
   activeView = name;
   VIEWS.forEach((v) => ($("#view-" + v).hidden = v !== name));
   $$("#tabs a").forEach((a) => a.classList.toggle("active", a.dataset.view === name));
+  const act = $("#tabs a.active"), tabs = $("#tabs");
+  if (act && tabs && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, act.offsetLeft - tabs.clientWidth / 2 + act.offsetWidth / 2);
   $("#drawer-btn").style.visibility = name === "problems" ? "visible" : "hidden";
   if (name !== "problems") document.body.classList.remove("drawer-open");
 }
@@ -1333,7 +1605,7 @@ document.addEventListener("keydown", (e) => {
     if (e.altKey && e.code === "KeyN") { e.preventDefault(); navigate("next"); return; }
     if (!typingTarget(e) && !mod && !e.altKey && (e.key === "n" || e.key === "N") && view.accepted) { e.preventDefault(); navigate("next"); return; }
   } else if (activeView === "cards" && !typingTarget(e) && !mod) {
-    if (e.key === " " || e.key === "Enter") { e.preventDefault(); if (!fc.shown) revealCard(); return; }
+    if ((e.key === " " || e.key === "Enter") && fc.card) { e.preventDefault(); if (!fc.shown) revealCard(); return; }
     const r = { 1: "again", 2: "hard", 3: "good", 4: "easy" }[e.key]; if (r && fc.shown) { e.preventDefault(); rateCard(r); }
   } else if ((activeView === "playground" || activeView === "mock") && mod && e.key === "Enter" && !typingTarget(e)) {
     e.preventDefault(); activeView === "playground" ? pgRun(pg, "#pg-out") : mk.attempt && pgRun(mk, "#mk-out");
@@ -1354,6 +1626,8 @@ function trackNewProblems() {
 
 function init() {
   Store.load();
+  Sync.on(() => { syncLabel(); const c = Sync.cfg; if (c && c.state === "error" && c.error !== init.lastErr) { init.lastErr = c.error; toast("Sync failed: " + c.error + " (menu ⋯ › Sync)", 5000); } });
+  Sync.init();
   applyTheme();
   trackNewProblems();
   initMenu();
@@ -1363,9 +1637,10 @@ function init() {
   window.addEventListener("hashchange", route);
   route();
   updateBadges();
-  setInterval(updateBadges, 60e3);
+  setInterval(() => { updateBadges(); syncLabel(); }, 60e3);
+  syncLabel();
   if (!window.CodeMirror) toast("Editor library could not load (offline?). Using a plain editor.", 4000);
 }
 init();
-window.__leetstats = { Py, Store, BY_ID, schedule };
+window.__leetstats = { Py, Store, BY_ID, schedule, Sync, mergeProgress };
 })();

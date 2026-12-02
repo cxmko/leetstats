@@ -14,7 +14,7 @@ let cfg = null;
 const loading = {};          // package -> Promise
 const BACKGROUND = ["matplotlib", "seaborn", "scipy", "scikit-learn", "statsmodels"];
 const IMPORT_TO_PKG = { sklearn: "scikit-learn", scipy: "scipy", statsmodels: "statsmodels",
-  lightgbm: "lightgbm", seaborn: "seaborn", matplotlib: "matplotlib" };
+  lightgbm: "lightgbm", seaborn: "seaborn", matplotlib: "matplotlib", zoneinfo: "tzdata", tzdata: "tzdata" };
 const WARMUP = {
   "matplotlib": "import matplotlib\nmatplotlib.use('Agg')\nimport matplotlib.pyplot as plt\nf = plt.figure(); f.canvas.draw(); plt.close('all')",
   "seaborn": "import seaborn",
@@ -82,6 +82,7 @@ function wantedPackages(job, needs) {
   let m;
   while ((m = re.exec(src))) if (IMPORT_TO_PKG[m[1]]) want.add(IMPORT_TO_PKG[m[1]]);
   if (/\b(plt|sns)\./.test(job.code || "")) { want.add("matplotlib"); want.add("seaborn"); }
+  if (/\btz_(localize|convert)\b|\bZoneInfo\b/.test(job.code || "")) want.add("tzdata");   // Pyodide has no zone database by default
   if (want.has("matplotlib")) want.add("seaborn");
   return [...want];
 }

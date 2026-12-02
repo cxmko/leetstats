@@ -15,7 +15,7 @@ const seaborn = pkg.config && pkg.config.seaborn ? pkg.config.seaborn : "0.13.2"
 const t0 = Date.now();
 const py = await loadPyodide({ stdout: (s) => console.log(s), stderr: (s) => console.error(s) });
 await py.loadPackage(["numpy", "pandas", "matplotlib", "scipy", "scikit-learn", "statsmodels",
-  "lightgbm", "micropip"], { messageCallback: () => {} });
+  "lightgbm", "micropip", "tzdata"], { messageCallback: () => {} });
 await py.runPythonAsync(`import micropip\nawait micropip.install("seaborn==${seaborn}")`);
 console.log(`pyodide ${py.version} ready in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 

@@ -422,4 +422,360 @@ def solve(r, max_lag):
         dict(code="def solve(r, max_lag):\n    return pd.Series({k: r.corr(r.shift(-k + 1)) for k in range(1, max_lag + 1)})", why="off-by-one lag"),
     ],
 ),
+dict(
+    id="st-009",
+    title="Mean or median? Simulate both estimators",
+    difficulty="Medium",
+    tags=["simulation"],
+    allow_in_statement=["default_rng", "random"],
+    signature="def solve(mu: float, p: float, n: int, eps: float, n_sims: int, seed: int) -> pd.DataFrame:",
+    statement="""
+A sensor reports the true level μ **exactly** with probability `p`; otherwise its reading is μ plus standard normal noise. From `n` readings you want to estimate μ.
+
+Using `np.random.default_rng(seed)`, simulate `n_sims` independent samples of `n` readings and compare two estimators of μ: the sample mean and the sample median. Return a DataFrame with index `['mean', 'median']` and columns:
+
+- `mae`: the mean absolute error, |estimate − μ| averaged over the simulations;
+- `p_miss`: the share of simulations where |estimate − μ| > `eps`.
+
+Any correct simulation passes: the tests allow Monte Carlo noise (about 6% of the mean's `mae`, 30% of the median's, ±0.03 on `p_miss`).
+
+Before coding, guess which estimator wins and why. Is the answer the same when `p = 0`?
+""",
+    setup="""
+def make(seed, mu, p, n, eps, n_sims=10000):
+    return {"mu": mu, "p": p, "n": n, "eps": eps, "n_sims": n_sims, "seed": seed}
+
+EXAMPLE = lambda: make(0, 5.0, 0.2, 80, 0.1, n_sims=5000)
+""",
+    tests="""
+TESTS = [
+    lambda: make(1, -3.0, 0.1, 200, 0.05),
+    lambda: make(2, 100.0, 0.5, 11, 0.2),
+    Test(lambda: make(3, 0.0, 0.0, 50, 0.15), "no point mass (p = 0)"),
+    lambda: make(4, 2.5, 0.3, 40, 0.1),
+]
+
+def check(got, exp, inputs):
+    if not isinstance(got, pd.DataFrame):
+        fail(f"return a DataFrame, got {type(got).__name__}")
+    if list(got.index) != ["mean", "median"] or list(got.columns) != ["mae", "p_miss"]:
+        fail(f"expected index ['mean', 'median'] and columns ['mae', 'p_miss'], "
+             f"got index {list(got.index)} and columns {list(got.columns)}")
+    for est, rel in (("mean", 0.06), ("median", 0.3)):
+        g, e = float(got.loc[est, "mae"]), float(exp.loc[est, "mae"])
+        if not abs(g - e) <= rel * e + 2e-4:
+            fail(f"mae of the {est} is {g:.5f}, expected about {e:.5f}: "
+                 "|estimate - mu| averaged over the simulations (not squared)?")
+        g, e = float(got.loc[est, "p_miss"]), float(exp.loc[est, "p_miss"])
+        if not abs(g - e) <= 0.03:
+            fail(f"p_miss of the {est} is {g:.4f}, expected about {e:.4f}: "
+                 "share of simulations with |estimate - mu| > eps?")
+""",
+    hint1="One row per simulation: `np.where(rng.random((n_sims, n)) < p, mu, mu + rng.standard_normal((n_sims, n)))`, then `x.mean(axis=1)` and `np.median(x, axis=1)`.",
+    hint2="""
+rng = np.random.default_rng(seed)
+x = np.where(rng.random((n_sims, n)) < p, mu, mu + rng.standard_normal((n_sims, n)))
+err = (pd.DataFrame({'mean': x.mean(axis=1), 'median': np.median(x, axis=1)}) - mu).abs()
+pd.DataFrame({'mae': err.mean(), 'p_miss': (err > eps).mean()})
+""",
+    solution="""
+def solve(mu, p, n, eps, n_sims, seed):
+    rng = np.random.default_rng(seed)
+    x = np.where(rng.random((n_sims, n)) < p, mu, mu + rng.standard_normal((n_sims, n)))
+    est = pd.DataFrame({"mean": x.mean(axis=1), "median": np.median(x, axis=1)})
+    err = (est - mu).abs()
+    return pd.DataFrame({"mae": err.mean(), "p_miss": (err > eps).mean()})
+""",
+    explanation="""
+Both estimators are unbiased (the distribution is symmetric), so symmetry doesn't decide. The point mass does: unless the noisy readings are very lopsided, the median lands **exactly** on μ (about 90% of the time at n = 80, p = 0.2), so its error is more than ten times smaller. With `p = 0` the data are normal and the mean wins (the median's variance is π/2 times larger). Sharper still: two equal readings are almost surely μ. When unsure, simulate over an `(n_sims, n)` matrix.
+""",
+    docs=["https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.random.html",
+          "https://numpy.org/doc/stable/reference/generated/numpy.median.html"],
+    wrong_solutions=[
+        dict(code="""
+def solve(mu, p, n, eps, n_sims, seed):
+    rng = np.random.default_rng(seed)
+    x = np.where(rng.random((n_sims, n)) < p, mu, mu + rng.standard_normal((n_sims, n)))
+    est = pd.DataFrame({"mean": x.mean(axis=1), "median": np.median(x, axis=1)})
+    sq = (est - mu) ** 2
+    return pd.DataFrame({"mae": np.sqrt(sq.mean()), "p_miss": (sq > eps ** 2).mean()})
+""", why="root mean squared error instead of mean absolute error"),
+        dict(code="""
+def solve(mu, p, n, eps, n_sims, seed):
+    rng = np.random.default_rng(seed)
+    x = np.where(rng.random((n_sims, n)) < p, mu, mu + rng.standard_normal((n_sims, n)))
+    est = pd.DataFrame({"mean": x.mean(axis=0), "median": np.median(x, axis=0)})
+    err = (est - mu).abs()
+    return pd.DataFrame({"mae": err.mean(), "p_miss": (err > eps).mean()})
+""", why="reduces over the simulations (axis=0) instead of within each sample"),
+        dict(code="""
+def solve(mu, p, n, eps, n_sims, seed):
+    rng = np.random.default_rng(seed)
+    x = np.where(rng.random((n_sims, n)) < 1 - p, mu, mu + rng.standard_normal((n_sims, n)))
+    est = pd.DataFrame({"mean": x.mean(axis=1), "median": np.median(x, axis=1)})
+    err = (est - mu).abs()
+    return pd.DataFrame({"mae": err.mean(), "p_miss": (err > eps).mean()})
+""", why="point mass with probability 1 - p"),
+    ],
+),
+dict(
+    id="st-010",
+    title="Bias, variance and MSE of two variance estimators",
+    difficulty="Medium",
+    tags=["simulation"],
+    allow_in_statement=["default_rng"],
+    signature="def solve(mu: float, sigma: float, n: int, n_sims: int, seed: int) -> pd.DataFrame:",
+    statement="""
+Readings are normal with mean `mu` and standard deviation `sigma`, so the true variance is σ² = `sigma**2`. Compare two estimators of σ² from a sample of size `n`: the sample variance with divisor n − 1 (`ddof=1`, unbiased) and with divisor n (`ddof=0`, the maximum-likelihood estimator).
+
+Using `np.random.default_rng(seed)`, simulate `n_sims` samples and return a DataFrame with index `['ddof=1', 'ddof=0']` and columns:
+
+- `bias`: average estimate minus σ²;
+- `var`: variance of the estimates across simulations (either divisor is fine here);
+- `mse`: average of (estimate − σ²)².
+
+The tests compare with the exact values, allowing for Monte Carlo noise. Which estimator has the smaller MSE?
+""",
+    setup="""
+def make(seed, mu, sigma, n, n_sims=20000):
+    return {"mu": mu, "sigma": sigma, "n": n, "n_sims": n_sims, "seed": seed}
+
+EXAMPLE = lambda: make(0, 10.0, 2.0, 10, n_sims=10000)
+""",
+    tests="""
+TESTS = [
+    lambda: make(1, 10.0, 2.0, 10),
+    lambda: make(2, -1.0, 0.5, 50),
+    Test(lambda: make(3, 0.0, 1.0, 3), "tiny samples (n = 3)"),
+    Test(lambda: make(4, 5.0, 3.0, 2), "two observations"),
+]
+
+def check(got, exp, inputs):
+    if not isinstance(got, pd.DataFrame):
+        fail(f"return a DataFrame, got {type(got).__name__}")
+    if list(got.index) != ["ddof=1", "ddof=0"] or list(got.columns) != ["bias", "var", "mse"]:
+        fail(f"expected index ['ddof=1', 'ddof=0'] and columns ['bias', 'var', 'mse'], "
+             f"got index {list(got.index)} and columns {list(got.columns)}")
+    n, N = inputs["n"], inputs["n_sims"]
+    s2, s4 = inputs["sigma"] ** 2, inputs["sigma"] ** 4
+    exact = {"ddof=1": (0.0, 2 * s4 / (n - 1), 2 * s4 / (n - 1)),
+             "ddof=0": (-s2 / n, 2 * (n - 1) * s4 / n ** 2, (2 * n - 1) * s4 / n ** 2)}
+    rel = 5 * np.sqrt((2 + 12 / (n - 1)) / N) + 0.01
+    for row, (b, v, m) in exact.items():
+        g = got.loc[row]
+        if not abs(float(g["bias"]) - b) <= 5 * np.sqrt(v / N):
+            fail(f"bias for {row} is {float(g['bias']):.5f}, expected {b:.5f}: "
+                 "average estimate minus sigma**2, with the right divisor?")
+        for col, e in (("var", v), ("mse", m)):
+            if not abs(float(g[col]) - e) <= rel * e:
+                fail(f"{col} for {row} is {float(g[col]):.5f}, expected about {e:.5f}")
+""",
+    hint1="Draw an `(n_sims, n)` matrix with `rng.normal(mu, sigma, size=...)`, then `x.var(axis=1, ddof=1)` and `x.var(axis=1, ddof=0)`.",
+    hint2="""
+x = np.random.default_rng(seed).normal(mu, sigma, size=(n_sims, n))
+est = pd.DataFrame({'ddof=1': x.var(axis=1, ddof=1), 'ddof=0': x.var(axis=1, ddof=0)})
+s2 = sigma ** 2
+pd.DataFrame({'bias': est.mean() - s2, 'var': est.var(ddof=0), 'mse': ((est - s2) ** 2).mean()})
+""",
+    solution="""
+def solve(mu, sigma, n, n_sims, seed):
+    x = np.random.default_rng(seed).normal(mu, sigma, size=(n_sims, n))
+    est = pd.DataFrame({"ddof=1": x.var(axis=1, ddof=1), "ddof=0": x.var(axis=1, ddof=0)})
+    s2 = sigma ** 2
+    return pd.DataFrame({"bias": est.mean() - s2, "var": est.var(ddof=0),
+                         "mse": ((est - s2) ** 2).mean()})
+""",
+    explanation="""
+Dividing by n − 1 removes the bias (deviations from the sample mean are smaller than from μ), yet for normal data dividing by n has the **lower** MSE: bias −σ²/n buys less variance, (2n−1)σ⁴/n² vs 2σ⁴/(n−1). MSE = bias² + variance, so unbiased is not the same as best. Mind the defaults: NumPy's `var`/`std` use ddof=0, pandas' use ddof=1.
+""",
+    docs=["https://numpy.org/doc/stable/reference/generated/numpy.var.html",
+          "https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.normal.html"],
+    wrong_solutions=[
+        dict(code="""
+def solve(mu, sigma, n, n_sims, seed):
+    x = np.random.default_rng(seed).normal(mu, sigma, size=(n_sims, n))
+    est = pd.DataFrame({"ddof=1": x.var(axis=1), "ddof=0": x.var(axis=1)})
+    s2 = sigma ** 2
+    return pd.DataFrame({"bias": est.mean() - s2, "var": est.var(ddof=0),
+                         "mse": ((est - s2) ** 2).mean()})
+""", why="NumPy's var defaults to ddof=0 for both"),
+        dict(code="""
+def solve(mu, sigma, n, n_sims, seed):
+    x = np.random.default_rng(seed).normal(mu, sigma, size=(n_sims, n))
+    est = pd.DataFrame({"ddof=1": x.std(axis=1, ddof=1), "ddof=0": x.std(axis=1, ddof=0)})
+    return pd.DataFrame({"bias": est.mean() - sigma, "var": est.var(ddof=0),
+                         "mse": ((est - sigma) ** 2).mean()})
+""", why="estimates sigma, not sigma**2"),
+        dict(code="""
+def solve(mu, sigma, n, n_sims, seed):
+    x = np.random.default_rng(seed).normal(mu, sigma, size=(n_sims, n))
+    est = pd.DataFrame({"ddof=1": x.var(axis=1, ddof=1), "ddof=0": x.var(axis=1, ddof=0)})
+    bias, var = est.mean() - sigma ** 2, est.var(ddof=0)
+    return pd.DataFrame({"bias": bias, "var": var, "mse": bias + var})
+""", why="MSE = bias + variance (should be bias squared)"),
+    ],
+),
+dict(
+    id="st-011",
+    title="Does the 95% interval really cover 95%?",
+    difficulty="Medium",
+    tags=["simulation"],
+    allow_in_statement=["default_rng"],
+    signature="def solve(scale: float, n: int, n_sims: int, seed: int) -> pd.Series:",
+    statement="""
+Trade sizes are exponential with mean `scale` (right-skewed). The textbook 95% interval for the mean of a sample of size `n` is x̄ ± 1.96·s/√n, with s the sample standard deviation (divisor n − 1).
+
+Using `np.random.default_rng(seed)`, simulate `n_sims` samples and return a Series with index `['coverage', 'miss_low', 'miss_high']`: the share of intervals that contain the true mean, that lie entirely **below** it, and that lie entirely **above** it (the three shares sum to 1).
+
+The tests allow ±0.02 of Monte Carlo noise. Does `scale` matter? Which side do the misses fall on?
+""",
+    setup="""
+def make(seed, scale, n, n_sims=20000):
+    return {"scale": scale, "n": n, "n_sims": n_sims, "seed": seed}
+
+EXAMPLE = lambda: make(0, 250.0, 10, n_sims=10000)
+""",
+    tests="""
+TESTS = [
+    lambda: make(1, 250.0, 5),
+    lambda: make(2, 1.0, 10),
+    lambda: make(3, 40.0, 30),
+    Test(lambda: make(4, 3.0, 400), "large sample: close to nominal"),
+]
+
+def check(got, exp, inputs):
+    if not isinstance(got, pd.Series):
+        fail(f"return a Series, got {type(got).__name__}")
+    if list(got.index) != ["coverage", "miss_low", "miss_high"]:
+        fail(f"expected index ['coverage', 'miss_low', 'miss_high'], got {list(got.index)}")
+    for k in exp.index:
+        if not abs(float(got[k]) - float(exp[k])) <= 0.02:
+            fail(f"{k} is {float(got[k]):.4f}, expected about {float(exp[k]):.4f}")
+""",
+    hint1="Draw `rng.exponential(scale, size=(n_sims, n))`; each row gives one interval from its mean and `x.std(axis=1, ddof=1)`.",
+    hint2="""
+x = np.random.default_rng(seed).exponential(scale, size=(n_sims, n))
+m, se = x.mean(axis=1), x.std(axis=1, ddof=1) / np.sqrt(n)
+lo, hi = m - 1.96 * se, m + 1.96 * se
+pd.Series({'coverage': ((lo <= scale) & (scale <= hi)).mean(), 'miss_low': (hi < scale).mean(), 'miss_high': (lo > scale).mean()})
+""",
+    solution="""
+def solve(scale, n, n_sims, seed):
+    x = np.random.default_rng(seed).exponential(scale, size=(n_sims, n))
+    m, se = x.mean(axis=1), x.std(axis=1, ddof=1) / np.sqrt(n)
+    lo, hi = m - 1.96 * se, m + 1.96 * se
+    return pd.Series({"coverage": ((lo <= scale) & (scale <= hi)).mean(),
+                      "miss_low": (hi < scale).mean(), "miss_high": (lo > scale).mean()})
+""",
+    explanation="""
+With right-skewed data the sample mean and the sample standard deviation move together: samples that miss the long tail have a low mean **and** a small s, so their interval is too low and too narrow. Coverage is well below 95% for small n (about 81% at n = 5), nearly all misses are on the low side, and the scale is irrelevant (everything scales with it). The CLT only fixes this as n grows; log-transforms or a bootstrap help for small samples.
+""",
+    docs=["https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.exponential.html",
+          "https://numpy.org/doc/stable/reference/generated/numpy.std.html"],
+    wrong_solutions=[
+        dict(code="""
+def solve(scale, n, n_sims, seed):
+    x = np.random.default_rng(seed).exponential(scale, size=(n_sims, n))
+    m, se = x.mean(axis=1), x.std(axis=1, ddof=1) / np.sqrt(n)
+    lo, hi = m - 1.645 * se, m + 1.645 * se
+    return pd.Series({"coverage": ((lo <= scale) & (scale <= hi)).mean(),
+                      "miss_low": (hi < scale).mean(), "miss_high": (lo > scale).mean()})
+""", why="1.645 is the 90% two-sided quantile"),
+        dict(code="""
+def solve(scale, n, n_sims, seed):
+    x = np.random.default_rng(seed).exponential(scale, size=(n_sims, n))
+    m, se = x.mean(axis=1), x.std(axis=1, ddof=1) / np.sqrt(n)
+    lo, hi = m - 1.96 * se, m + 1.96 * se
+    return pd.Series({"coverage": ((lo <= scale) & (scale <= hi)).mean(),
+                      "miss_low": (lo > scale).mean(), "miss_high": (hi < scale).mean()})
+""", why="miss_low and miss_high swapped"),
+        dict(code="""
+def solve(scale, n, n_sims, seed):
+    x = np.random.default_rng(seed).exponential(scale, size=(n_sims, n))
+    m, se = x.mean(axis=1), x.std(axis=1, ddof=1) / n
+    lo, hi = m - 1.96 * se, m + 1.96 * se
+    return pd.Series({"coverage": ((lo <= scale) & (scale <= hi)).mean(),
+                      "miss_low": (hi < scale).mean(), "miss_high": (lo > scale).mean()})
+""", why="standard error divided by n instead of sqrt(n)"),
+    ],
+),
+dict(
+    id="st-012",
+    title="Uniform draws until the sum passes a threshold",
+    difficulty="Medium",
+    tags=["simulation"],
+    allow_in_statement=["default_rng"],
+    signature="def solve(t: float, n_sims: int, seed: int) -> float:",
+    statement="""
+Keep drawing independent Uniform(0, 1) numbers until their running sum exceeds `t`, and let N be the number of draws used. Estimate E[N] by simulation with `n_sims` runs and `np.random.default_rng(seed)`, and return it as a float.
+
+`t` can be larger than 1, so make sure every simulated run actually crosses `t`. Vectorize: a Python loop over the runs works but is slow.
+
+The tests compare with the exact value, allowing for Monte Carlo noise. For t = 1, what famous constant do you get?
+""",
+    setup="""
+def make(seed, t, n_sims=20000):
+    return {"t": t, "n_sims": n_sims, "seed": seed}
+
+EXAMPLE = lambda: make(0, 1.0, n_sims=10000)
+""",
+    tests="""
+import math
+
+TESTS = [
+    lambda: make(1, 0.3),
+    lambda: make(2, 2.5),
+    Test(lambda: make(3, 5.0), "t = 5: needs many draws per run"),
+    Test(lambda: make(4, 0.05), "tiny threshold"),
+]
+
+def exact(t):
+    return sum((-1) ** k * (t - k) ** k * math.exp(t - k) / math.factorial(k) for k in range(int(t) + 1))
+
+def check(got, exp, inputs):
+    try:
+        g = float(got)
+    except Exception:
+        fail(f"return the estimate as a float, got {type(got).__name__}")
+    t, N = inputs["t"], inputs["n_sims"]
+    e = exact(t)
+    if not abs(g - e) <= 5 * np.sqrt((2 * t / 3 + 1) / N):
+        fail(f"estimate {g:.4f} is far from E[N] = {e:.4f}: count the draw that crosses t, "
+             "and make sure every run crosses it")
+""",
+    hint1="Draw a matrix with enough columns, take `cumsum(axis=1)`, and find the first crossing per row with `(cs > t).argmax(axis=1)` (a 0-based position).",
+    hint2="""
+k = int(4 * t) + 20   # enough draws to cross t in every run
+cs = np.random.default_rng(seed).random((n_sims, k)).cumsum(axis=1)
+float(((cs > t).argmax(axis=1) + 1).mean())
+""",
+    solution="""
+def solve(t, n_sims, seed):
+    k = int(4 * t) + 20
+    cs = np.random.default_rng(seed).random((n_sims, k)).cumsum(axis=1)
+    return float(((cs > t).argmax(axis=1) + 1).mean())
+""",
+    explanation="""
+`argmax` on a boolean row returns the first True, i.e. the 0-based index of the crossing draw, so add 1. If a row never crosses, `argmax` silently returns 0: choose enough columns (the sum of k draws has mean k/2, sd √(k/12)), or check `cs[:, -1] > t`. For t ≤ 1, E[N] = eᵗ, so E[N] = e for t = 1. A quick simulation like this is the standard way to check a probability answer in an interview.
+""",
+    docs=["https://numpy.org/doc/stable/reference/generated/numpy.cumsum.html",
+          "https://numpy.org/doc/stable/reference/generated/numpy.argmax.html"],
+    wrong_solutions=[
+        dict(code="""
+def solve(t, n_sims, seed):
+    cs = np.random.default_rng(seed).random((n_sims, int(4 * t) + 20)).cumsum(axis=1)
+    return float((cs > t).argmax(axis=1).mean())
+""", why="forgets +1: argmax is a 0-based position"),
+        dict(code="""
+def solve(t, n_sims, seed):
+    cs = np.random.default_rng(seed).random((n_sims, 5)).cumsum(axis=1)
+    return float(((cs > t).argmax(axis=1) + 1).mean())
+""", why="too few columns: runs that never cross count as 1 draw"),
+        dict(code="""
+def solve(t, n_sims, seed):
+    cs = np.random.default_rng(seed).random((n_sims, int(4 * t) + 20)).cumsum(axis=1)
+    return float((cs <= t).sum(axis=1).mean())
+""", why="counts the draws before crossing, not including the crossing draw"),
+    ],
+),
 ]

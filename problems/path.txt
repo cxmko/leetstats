@@ -172,19 +172,24 @@ sk-029   # H  Permutation importance on held-out data
 sk-034   # H  Feature selection without leakage
 sk-036   # H  LightGBM with early stopping
 
-# ---- Statistics (8)
+# ---- Statistics (12)
 st-002   # E  Pearson vs Spearman correlation
 st-001   # M  Did variant B lift revenue per user?
 st-003   # M  Chi-square test of independence
 st-004   # M  Bootstrap confidence interval for the median
 st-006   # M  OLS with statsmodels: coefficients, t-stats, R²
 st-008   # M  Autocorrelation of returns
+st-012   # M  Uniform draws until the sum passes a threshold
+st-009   # M  Mean or median? Simulate both estimators
+st-010   # M  Bias, variance and MSE of two variance estimators
+st-011   # M  Does the 95% interval really cover 95%?
 st-005   # H  Permutation test for a difference in means
 st-007   # H  Newey-West standard errors
 
-# ---- Quant research (12)
+# ---- Quant research (18)
 qt-001   # E  Simple and log returns
 qt-004   # E  Annualized Sharpe ratio
+qt-013   # E  Flag impossible OHLC bars
 qt-002   # M  Compound daily returns into monthly returns
 qt-003   # M  Annualized rolling volatility
 qt-005   # M  Maximum drawdown with its peak and trough dates
@@ -192,9 +197,14 @@ qt-006   # M  Alpha and beta to the market
 qt-007   # M  Cross-sectional z-score per date
 qt-010   # M  Rank IC per date
 qt-012   # M  Walk-forward splits with an embargo
+qt-015   # M  Bad prints: one-day spikes that revert
+qt-017   # M  Reconcile two vendors' closes
+qt-018   # M  Local exchange time to UTC, and late ticks
 qt-008   # H  Winsorize a signal per date
 qt-009   # H  Forward-return labels and a lagged feature, no lookahead
 qt-011   # H  Decile long-short spread
+qt-014   # H  Stale prices: runs of an unchanged close
+qt-016   # H  Back-adjust prices for stock splits
 
 # ---- Chains (18)
 ch-001   # E  Churn 1/5: first look at the raw table
@@ -229,3 +239,8 @@ bug-008  # M  Fix the bug: a join that multiplies rows
 bug-009  # M  Fix the bug: the average of ratios
 bug-010  # M  Fix the bug: a moving average that peeks ahead
 bug-012  # M  Fix the bug: shuffled folds on a time series
+
+# ---- Plain Python (3)
+py-001   # E  Top-k tickers by traded quantity, without pandas
+py-002   # H  Parse a raw vendor feed: VWAP per ticker
+py-003   # H  Running median of a stream

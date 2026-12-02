@@ -9,11 +9,12 @@ Use it to spot gaps before adding problems (`/add-problems`).
 | pandas | 35 | 27 | 6 | 68 |
 | Plotting | 11 | 11 | 1 | 23 |
 | scikit-learn | 12 | 17 | 7 | 36 |
-| Statistics | 1 | 5 | 2 | 8 |
-| Quant research | 2 | 7 | 3 | 12 |
+| Statistics | 1 | 9 | 2 | 12 |
+| Quant research | 3 | 10 | 5 | 18 |
 | Chains | 3 | 12 | 3 | 18 |
 | Fix the bug | 5 | 7 | 0 | 12 |
-| **All** | 82 (38%) | 102 (48%) | 27 (12%) | 211 |
+| Plain Python | 1 | 0 | 2 | 3 |
+| **All** | 84 (37%) | 109 (48%) | 31 (13%) | 224 |
 
 ## NumPy (34)
 
@@ -328,7 +329,7 @@ _Topics with no problem yet (as primary tag): time series, legends_
 - `sk-035` M — LightGBM classifier with the scikit-learn API: `LGBMClassifier(...)` works like any scikit-learn classifier: `fit`, then `predict_proba(X)[:, 1]` into `roc_auc_score`.
 - `sk-036` H — LightGBM with early stopping: Pass `eval_set=[(X_valid, y_valid)]`, `eval_metric='binary_logloss'` and `callbacks=[lightgbm.early_stopping(20)]` to `fit`; read `best_iteration_` and `best_score_['valid_0']['binary_logloss']`.
 
-## Statistics (8)
+## Statistics (12)
 
 ### hypothesis testing
 - `st-001` M — Did variant B lift revenue per user?: `scipy.stats.ttest_ind` with `equal_var=False`; pass B first.
@@ -348,7 +349,13 @@ _Topics with no problem yet (as primary tag): time series, legends_
 ### time series
 - `st-008` M — Autocorrelation of returns: `Series.autocorr(lag=k)` is exactly this definition; loop over the lags.
 
-## Quant research (12)
+### simulation
+- `st-012` M — Uniform draws until the sum passes a threshold: Draw a matrix with enough columns, take `cumsum(axis=1)`, and find the first crossing per row with `(cs > t).argmax(axis=1)` (a 0-based position).
+- `st-009` M — Mean or median? Simulate both estimators: One row per simulation: `np.where(rng.random((n_sims, n)) < p, mu, mu + rng.standard_normal((n_sims, n)))`, then `x.mean(axis=1)` and `np.median(x, axis=1)`.
+- `st-010` M — Bias, variance and MSE of two variance estimators: Draw an `(n_sims, n)` matrix with `rng.normal(mu, sigma, size=...)`, then `x.var(axis=1, ddof=1)` and `x.var(axis=1, ddof=0)`.
+- `st-011` M — Does the 95% interval really cover 95%?: Draw `rng.exponential(scale, size=(n_sims, n))`; each row gives one interval from its mean and `x.std(axis=1, ddof=1)`.
+
+## Quant research (18)
 
 ### returns
 - `qt-001` E — Simple and log returns: `close.pct_change()` for simple returns, `np.log(close).diff()` for log returns.
@@ -375,6 +382,14 @@ _Topics with no problem yet (as primary tag): time series, legends_
 
 ### validation
 - `qt-012` M — Walk-forward splits with an embargo: Loop `for i in range(window + gap, len(dates))` and slice `dates[i - gap - window : i - gap]`.
+
+### data quality
+- `qt-013` E — Flag impossible OHLC bars: Bound with `bars[['open', 'close']].min(axis=1)` and `.max(axis=1)`, write the **valid** mask with `&`, then flip it with `~`.
+- `qt-015` M — Bad prints: one-day spikes that revert: Per-ticker log returns with `np.log(prices['close']).groupby(prices['ticker']).diff()`; the next day's return is that Series `.shift(-1)` within each ticker.
+- `qt-017` M — Reconcile two vendors' closes: `a.merge(b, on=['date', 'ticker'], how='outer', suffixes=('_a', '_b'), indicator=True)`, then label each row with `np.select(conditions, labels, default='')`.
+- `qt-018` M — Local exchange time to UTC, and late ticks: `.dt.tz_localize('America/New_York')` then `.dt.tz_convert('UTC')`; compare each timestamp with the running maximum per ticker, `groupby(...).cummax()`.
+- `qt-014` H — Stale prices: runs of an unchanged close: Mark where a run starts with `close.ne(prices.groupby('ticker')['close'].shift())`, number the runs with a per-ticker `cumsum()`, then broadcast run sizes with `groupby([...]).transform('size')`.
+- `qt-016` H — Back-adjust prices for stock splits: Start from `pd.Series(1.0, index=prices.index)`, loop over `splits.itertuples(index=False)`, and multiply the factor on that ticker's rows dated **before** the ex-date.
 
 _Topics with no problem yet (as primary tag): portfolio construction_
 
@@ -449,4 +464,17 @@ _Topics with no problem yet (as primary tag): visualization_
 
 ### validation
 - `bug-012` M — Fix the bug: shuffled folds on a time series: Use `TimeSeriesSplit(n_splits=5)` as `cv`.
+
+## Plain Python (3)
+
+### dicts & counting
+- `py-001` E — Top-k tickers by traded quantity, without pandas: Accumulate with `collections.defaultdict(int)`, then `sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))[:k]`.
+
+### parsing
+- `py-002` H — Parse a raw vendor feed: VWAP per ticker: Loop over `lines[1:]`, `line.split(',')` and `.strip()` each field, convert with `float(...)`/`int(...)` inside `try`/`except ValueError`, and accumulate Σ price·qty and Σ qty in dicts.
+
+### heaps
+- `py-003` H — Running median of a stream: Keep two heaps: `heapq.heappush(lo, -x)` for the lower half (a max-heap via negation) and `heapq.heappush(hi, x)` for the upper half; rebalance with `heapq.heappop` so their sizes differ by at most one.
+
+_Topics with no problem yet (as primary tag): sorting_
 

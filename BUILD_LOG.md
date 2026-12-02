@@ -95,3 +95,49 @@ after an interruption. Newest entries at the bottom.
 - Full revalidation in Pyodide: 211/211 problems, 62/62 snippets, 8/8
   walkthroughs. Browser: 34/34 core and 26/26 extras in Edge; also checked
   over an http origin and with iPhone emulation.
+
+## 2026-12-02: interview-prep problems and flashcard revamp
+
+- 13 new problems, all validated in Pyodide 314.0.7 (reference passes twice,
+  starters fail, every wrong solution caught):
+  - Statistics, new tag `simulation`: st-009 mean vs median under a point
+    mass, st-010 bias/variance/MSE of ddof=1 vs ddof=0, st-011 coverage of a
+    nominal 95% interval on exponential data, st-012 uniform draws until the
+    sum passes t. Property-based checks with Monte Carlo tolerances (exact
+    values where known); alternative correct simulations (other draw orders,
+    loops) passed on 12 seed offsets each with no false failures.
+  - Quant research, new tag `data quality`: qt-013 OHLC sanity, qt-014 stale
+    runs (gaps-and-islands per ticker), qt-015 one-day bad prints, qt-016
+    split back-adjustment, qt-017 two-vendor reconciliation, qt-018 New York
+    wall time to UTC across DST plus late ticks.
+  - New section **Plain Python** (`py`): py-001 top-k with tie-break, py-002
+    raw feed parsing with VWAP, py-003 running median with two heaps (timed
+    test on 8,000 values).
+- Time-zone support: `tzdata` added to problem needs / worker / validator
+  (Pyodide has no zone database by default).
+- Flashcards: every card now has a level (basics/core/advanced) and a topic;
+  302 new cards (236 recall, 66 predict-the-output) on basic Python, NumPy,
+  pandas, quant and stats syntax. The Flashcards page filters by type, level
+  and section (with counts), shows new cards basics-first, keeps the
+  new-per-day setting visible, and has a Browse mode (answers on click, no
+  scheduling). Old single-`deck` settings migrate automatically.
+  Every new recall answer was executed against fixtures; predict outputs
+  come from the build as usual.
+- Totals: 224 problems, 638 flashcards (224 from problems + 286 recall +
+  128 predict).
+
+## 2026-12-02: sync, phone layout, full revalidation
+
+- Progress sync between devices through a private GitHub gist (menu > Sync,
+  token with the `gist` scope pasted once per device). Each sync pulls, merges
+  (newest activity wins per problem and card, counters take the max, local
+  drafts kept) and pushes; it runs on load, ~15 s after a change, on tab
+  switches and every 2 min while there are unsynced changes. Tested with two
+  emulated devices (desktop + iPhone 13) against a mocked GitHub API: progress
+  flowed both ways, merging twice is a no-op, the token never reaches the gist
+  or exports. The app also requests persistent storage.
+- Phone layout (<= 600 px): tabs on their own scrollable row (active tab
+  scrolled into view), full-width deck filters, compact cards and browse list;
+  no horizontal overflow at 390 px.
+- Full revalidation in Pyodide 314.0.7: 224/224 problems pass; statements
+  re-read against reference solutions, no inconsistencies found.

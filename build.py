@@ -373,6 +373,9 @@ def needs_for(p, section_needs):
             pk.append(pkg)
     if "matplotlib" in pk and "seaborn" not in pk:
         pk.append("seaborn")
+    # Pyodide ships no time-zone database: zone names need the tzdata package
+    if re.search(r"\btz_(localize|convert)\b|\bzoneinfo\b|\bZoneInfo\b", src) and "tzdata" not in pk:
+        pk.append("tzdata")
     return pk
 
 
@@ -509,10 +512,16 @@ def main():
             print(f"note: predict card {c['id']} has no current output; skipped")
             continue
         pred_cards.append({"id": c["id"], "topic": c.get("topic", ""), "section": c.get("section", "pandas"),
+                           "level": c.get("level", "core"),
                            "code": dedent(c["code"]).rstrip("\n"), "output": res["output"],
                            "note": md(c.get("note", ""))})
-    recall_cards = [{"id": c["id"], "section": c.get("section", ""), "front": c["front"],
-                     "back": textwrap.dedent(c["back"]).strip()} for c in recall_extra]
+    recall_cards = [{"id": c["id"], "section": c.get("section", ""), "level": c.get("level", "core"),
+                     "topic": c.get("topic", ""), "front": c["front"],
+                     "back": textwrap.dedent(c["back"]).strip(), **({"note": c["note"]} if c.get("note") else {})}
+                    for c in recall_extra]
+    bad_levels = [c["id"] for c in recall_extra + predict if c.get("level", "core") not in ("basics", "core", "advanced")]
+    if bad_levels:
+        raise SystemExit(f"cards with an unknown level (use basics, core or advanced): {bad_levels}")
     pg = []
     for w in prompts:
         res = cache["walkthroughs"].get(w["id"], {})

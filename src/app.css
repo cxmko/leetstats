@@ -291,6 +291,20 @@ table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: 
 .fc .ask { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .fc .answer { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border-strong); }
 .fc .grow { flex: 1; }
+.fc-bar .seg button .cnt { font-size: 11px; opacity: .7; margin-left: 2px; }
+.fc-bar .seg button.on .cnt { opacity: .85; }
+.lvl { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: 0 6px; border-radius: 10px; line-height: 17px; border: 1px solid currentColor; }
+.lvl.basics { color: var(--easy); }
+.lvl.core { color: var(--medium); }
+.lvl.advanced { color: var(--hard); }
+.fc-browse h3 { margin: 18px 0 6px; font-size: 14px; }
+.fc-item { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; margin: 5px 0; }
+.fc-item > summary { cursor: pointer; padding: 7px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13.5px; }
+.fc-item > summary .tag { margin-left: auto; }
+.fc-item[open] > summary { border-bottom: 1px dashed var(--border-strong); }
+.fc-item-body { padding: 4px 12px 10px; }
+.ptag { font-family: var(--mono); font-size: 10.5px; color: var(--review); border: 1px solid var(--review); border-radius: 4px; padding: 0 4px; }
+.dot-new { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
 .rate { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px; }
 .rate button { border: 1px solid var(--border-strong); background: var(--panel); border-radius: 8px; padding: 8px 6px; cursor: pointer; font-weight: 600; }
 .rate button small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
@@ -353,6 +367,26 @@ table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: 
   .py-pill .bar { display: none !important; }
   .rate { grid-template-columns: repeat(2, 1fr); }
   .tabs a { padding: 6px 7px; }
+}
+@media (max-width: 600px) {
+  /* phone: tabs get their own scrollable row under the logo, so Flashcards etc. are visible */
+  .topbar { height: auto; flex-wrap: wrap; padding: 6px 10px 0; row-gap: 2px; }
+  .topbar .tabs { order: 10; flex-basis: 100%; padding-bottom: 5px; }
+  .tabs a { padding: 6px 9px; font-size: 14px; }
+  #py-text { display: none; }
+  .sidebar { top: 92px; }
+  .fc-wrap .page-title { flex-wrap: wrap; row-gap: 2px; }
+  .fc-bar .seg { display: flex; width: 100%; }
+  .fc-bar .seg button { flex: 1; padding: 7px 4px; font-size: 12.5px; line-height: 1.25; }
+  .fc-bar .seg button .cnt { display: block; margin: 0; }
+  .fc { padding: 16px 14px; min-height: 0; }
+  .fc .kind { flex-wrap: wrap; white-space: nowrap; row-gap: 4px; }
+  .fc .front { font-size: 16px; }
+  .fc pre.code, .fc pre.out { font-size: 12.5px; }
+  .fc .rate button { padding: 10px 4px; }
+  .fc-item > summary { font-size: 13.5px; padding: 9px 10px; }
+  .fc-item > summary .tag { margin-left: 0; }
+  .fc-item-body { padding: 4px 8px 10px; }
 }
 @media print {
   .topbar { display: none; } #app { height: auto; } .page { overflow: visible; }

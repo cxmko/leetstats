@@ -15,6 +15,7 @@ SECTIONS = [
     ("quant", "qt", "Quant research", []),
     ("chains", "ch", "Chains", ["scikit-learn"]),
     ("bugs", "bug", "Fix the bug", []),
+    ("python", "py", "Plain Python", []),
 ]
 
 TAGS = {
@@ -32,13 +33,14 @@ TAGS = {
                 "classification", "metrics", "thresholds", "cross-validation", "tuning", "ensembles",
                 "imbalance", "feature engineering", "model inspection", "diagnostics", "clustering",
                 "dimensionality reduction", "leakage", "boosting"],
-    "stats": ["hypothesis testing", "correlation", "resampling", "regression", "time series"],
+    "stats": ["hypothesis testing", "correlation", "resampling", "regression", "time series", "simulation"],
     "quant": ["returns", "risk", "performance", "cross-sectional", "labels & lookahead",
-              "signal evaluation", "portfolio construction", "validation"],
+              "signal evaluation", "portfolio construction", "validation", "data quality"],
     "chains": ["inspection", "cleaning", "feature engineering", "pipelines", "evaluation",
                "time series", "clustering", "dimensionality reduction", "visualization"],
     "bugs": ["leakage", "lookahead", "axes & shapes", "pandas semantics", "missing data",
              "annualization", "joins", "aggregation", "indexing", "validation"],
+    "python": ["dicts & counting", "sorting", "parsing", "heaps"],
 }
 
 CHAINS = {

@@ -141,3 +141,22 @@ after an interruption. Newest entries at the bottom.
   no horizontal overflow at 390 px.
 - Full revalidation in Pyodide 314.0.7: 224/224 problems pass; statements
   re-read against reference solutions, no inconsistencies found.
+
+## 2026-12-03: interview deck
+
+- New `content/interview.py` + Flashcards "interview" mode for the HRT phone
+  screen (Mon 7 Dec, 16:00 Paris): 65 cards unlocked over 5 study days
+  (16/14/19/12/4) that follow the study plan (simulation first, then core
+  pandas, then dates/returns/plain Python, then traps and delivery, then the
+  interview itself). Every unlocked card comes back each day; "Again" requeues
+  it at the end of the session. State is stored in `S().cards` (`iv-` ids), so
+  it syncs. Today shows an interview card with the cards left; the Flashcards
+  badge counts them. Keys: Space, 1 = Again, 2 = Got it.
+- Every card's code ran without errors or warnings on pandas 3.0.2 /
+  NumPy 2.4.6 fixtures. Browser check (Chrome, desktop and 390 px phone, clock
+  set to Thu/Sat/Sun/after): unlocking, requeue, done-for-today, reload
+  persistence, browse, deck toggle, Today card; no page errors.
+- Page rebuilt from validation results identical to the Pyodide ones (the
+  CPython engine in this environment was used only to recheck the problems:
+  224/224 pass, np-011's timed wrong solution is only slow enough in Pyodide).
+

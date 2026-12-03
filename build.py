@@ -379,6 +379,35 @@ def needs_for(p, section_needs):
     return pk
 
 
+def interview_data(mod):
+    """The dated interview deck from content/interview.py, checked; None when there is none.
+
+    Cards unlock day by day (`day` indexes INTERVIEW["days"]) and come back every
+    day after. Nothing here runs code: card code is recall material, like RECALL_EXTRA.
+    """
+    meta, cards = mod.get("INTERVIEW"), mod.get("CARDS", [])
+    if not meta:
+        return None
+    days, seen, errs = meta["days"], set(), []
+    for c in cards:
+        cid = c.get("id", "?")
+        if not re.fullmatch(r"iv-\d{3}", cid):
+            errs.append(f"{cid}: ids look like iv-001")
+        if cid in seen:
+            errs.append(f"{cid}: duplicate id")
+        seen.add(cid)
+        if not isinstance(c.get("day"), int) or not 1 <= c["day"] <= len(days):
+            errs.append(f"{cid}: day must be 1..{len(days)}")
+        if not c.get("front") or not (c.get("code") or c.get("text")):
+            errs.append(f"{cid}: needs a front and a code or text answer")
+    if errs:
+        raise SystemExit("interview deck (content/interview.py):\n  " + "\n  ".join(errs))
+    return {"key": meta["key"], "title": meta["title"], "when": meta["when"], "days": days,
+            "cards": [{"id": c["id"], "day": c["day"], "topic": c.get("topic", ""), "front": c["front"],
+                       "code": textwrap.dedent(c.get("code", "")).strip("\n"), "html": md(c.get("text", ""))}
+                      for c in cards]}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--all", action="store_true", help="revalidate every problem")
@@ -522,6 +551,7 @@ def main():
     bad_levels = [c["id"] for c in recall_extra + predict if c.get("level", "core") not in ("basics", "core", "advanced")]
     if bad_levels:
         raise SystemExit(f"cards with an unknown level (use basics, core or advanced): {bad_levels}")
+    interview = interview_data(load_module("content/interview.py"))
     pg = []
     for w in prompts:
         res = cache["walkthroughs"].get(w["id"], {})
@@ -542,6 +572,7 @@ def main():
         "tags": TAGS,
         "problems": page_problems,
         "cards": {"predict": pred_cards, "recall_extra": recall_cards},
+        "interview": interview,
         "playground": pg,
         "playground_preload": pre.strip(),
         "runtime": {"harness.py": read("runtime/harness.py"), "datasets.py": read("runtime/datasets.py")},
@@ -549,6 +580,9 @@ def main():
     write_page(data)
     write_coverage([p for p, _ in included], dropped)
     report(included, dropped, warnings_, pred_cards, recall_cards, pg, cache)
+    if interview:
+        per_day = [sum(c["day"] == i + 1 for c in interview["cards"]) for i in range(len(interview["days"]))]
+        print(f"interview deck '{interview['title']}': {len(interview['cards'])} cards, per day {per_day}")
 
 
 def check_links(problems):

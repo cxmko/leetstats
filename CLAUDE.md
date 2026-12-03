@@ -33,6 +33,7 @@ its own.
 | `problems/<section>.py` | `SECTION = "<key>"` and `PROBLEMS = [dict(...), ...]` |
 | `problems/path.txt` | learning-path order (one id per line; `#` comments). Insert new ids where they belong. |
 | `content/cards.py` | `RECALL_EXTRA` (front/back syntax cards) and `PREDICT` (snippets whose output is captured at build time) |
+| `content/interview.py` | `INTERVIEW` (one dated interview: title, time, study days) and `CARDS` (`iv-NNN`, unlocked by `day`): the Flashcards page's interview deck |
 | `content/playground.py` | `PROMPTS`: open-ended prompts with step-by-step walkthroughs (each step's code is executed at build time) |
 | `runtime/datasets.py` | shared seeded generators (`D.<name>` in problem code) |
 | `runtime/harness.py` | grading: `evaluate`, `compare`, `plot_info`, `preview`, `Test`, `REF`, playground runner. Runs in the browser AND at build time. |
@@ -220,6 +221,18 @@ cards generated from problems take their level from the difficulty (Easy ->
 basics, Medium -> core, Hard -> advanced). Never write predict-card outputs by
 hand: the build runs the snippet. Playground prompts: `content/playground.py`; each
 step's code must run without errors or warnings in the preloaded namespace.
+
+Interview deck: `content/interview.py` holds one dated interview (`INTERVIEW`:
+`key`, `title`, `when`, `days` = study days with `date`, `label`, `focus`) and
+its `CARDS` (`id` `iv-NNN`, `day` = 1-based index into `days`, `topic`,
+`front`, then `code` and/or markdown `text`). Each day unlocks that day's cards
+and every unlocked card comes back once per calendar day ("Again" = later in
+the same session, "Got it" = done until tomorrow). Review state lives in
+`S().cards` under the `iv-` ids, so it syncs; the deck is the Flashcards
+default until two days after `when` (`#cards/interview` opens it). Card code
+is not run by the build: execute it against fixtures yourself before shipping,
+and keep lines short for phones. For a new interview, replace `INTERVIEW` and
+`CARDS` with fresh `iv-` ids (never reuse one).
 
 ## Gotchas learned building this
 

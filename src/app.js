@@ -81,6 +81,9 @@ const ALL_CARDS = [
   ...DATA.cards.predict.map((c) => ({ level: "core", ...c, type: "predict" })),
 ];
 const CARD_BY_ID = Object.fromEntries(ALL_CARDS.map((c) => [c.id, c]));
+// Interview deck (content/interview.py): one dated interview, cards unlocked day by day and
+// reviewed every day after. Its review state lives in S().cards under its iv-NNN ids (so it syncs).
+const IV = DATA.interview && DATA.interview.cards && DATA.interview.cards.length ? DATA.interview : null;
 const RUBRIC = [
   "Inspected dtypes, shapes and missing values before modelling",
   "Set a baseline (dummy model or simple heuristic) to beat",
@@ -961,9 +964,12 @@ function renderToday() {
   };
   const finished = all.length > 0 && done === all.length;
   const cardsDue = cardQueue("all").due.length;
+  const ivq = ivActive() ? ivQueue() : null;
   const el = $("#view-today");
   el.innerHTML = `<div class="inner">
     <div class="page-title"><h1>Today</h1><span class="muted">${new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</span><span class="grow"></span><span class="chip solved">🔥 ${sk}-day streak</span></div>
+    ${ivq ? `<div class="card iv-today"><div class="row"><h2 style="margin:0">${esc(IV.title)}</h2><span class="muted">Day ${ivq.day} of ${IV.days.length}: ${esc(IV.days[ivq.day - 1].focus)}</span><span class="grow"></span>
+      <a class="btn ${ivq.todo.length ? "primary" : ""}" href="#cards/interview">${ivq.todo.length ? `Interview deck · ${ivq.todo.length} to go` : "Interview deck ✓"}</a></div></div>` : ""}
     ${finished ? `<div class="card empty"><div class="big">🎉</div><h2>Done for today</h2><p>${done} problem${done === 1 ? "" : "s"} done${cardsDue ? ` · ${cardsDue} flashcards are due` : ""}. Come back tomorrow for the next reviews.</p>
       <div class="row" style="justify-content:center;margin-top:10px"><button class="btn" id="t-more">+1 more per section</button>${cardsDue ? `<a class="btn" href="#cards">Flashcards (${cardsDue})</a>` : ""}<a class="btn" href="#playground">Playground</a></div></div>` : ""}
     <div class="card"><div class="row"><h2 style="margin:0">Queue</h2><span class="muted">${done}/${all.length} done</span><span class="grow"></span>
@@ -1024,7 +1030,7 @@ function renderReview() {
 // ===========================================================================
 // Flashcards (no Python needed)
 // ===========================================================================
-const fc = { deck: null, card: null, shown: false, session: 0, browse: false };
+const fc = { deck: null, card: null, shown: false, session: 0, browse: false, iv: false };
 const CARD_TYPES = [["all", "All types"], ["recall", "Recall"], ["predict", "Predict output"]];
 const LEVEL_RANK = { basics: 0, core: 1, advanced: 2 };
 // Deck = type x level x section. Older saves stored a single `deck` (type or section): migrate it once.
@@ -1075,6 +1081,8 @@ function cardBrowseHtml(cards) {
       <div class="fc-item-body">${c.type === "predict" ? codeBlock(c.code) : ""}${cardAnswerHtml(c)}</div></details>`).join("")}`).join("")}</div>`;
 }
 function renderCards() {
+  if (cardDeck() === "interview") return renderInterview();
+  fc.iv = false;
   const el = $("#view-cards"), f = cardFilter(), q = cardQueue(f);
   const count = (patch) => ALL_CARDS.filter((c) => cardMatches(c, { ...f, ...patch })).length;
   const seg = (attr, items, cur) => `<div class="seg">${items.map(([k, l]) =>
@@ -1102,6 +1110,7 @@ function renderCards() {
   const secOpts = DATA.sections.map((s) => [s.key, s.title, count({ section: s.key })]).filter((x) => x[2]);
   el.innerHTML = `<div class="fc-wrap">
     <div class="page-title"><h1>Flashcards</h1><span class="muted">${q.due.length} due · ${q.fresh.length} new today · ${q.seen}/${q.total} studied in this deck</span></div>
+    ${deckToggle("library")}
     <div class="fc-bar">${seg("ctype", CARD_TYPES, f.type)}${seg("clevel", [["all", "All levels"], ...CARD_LEVELS], f.level)}</div>
     <div class="fc-bar">
       <select id="fc-sec" aria-label="Section"><option value="">All sections (${count({ section: "" })})</option>${secOpts.map(([k, t, n]) => `<option value="${k}" ${f.section === k ? "selected" : ""}>${esc(t)} (${n})</option>`).join("")}</select>
@@ -1117,6 +1126,7 @@ function renderCards() {
   $$("[data-ctype]", el).forEach((b) => (b.onclick = () => { S().settings.cardType = b.dataset.ctype; Store.save(); renderCards(); }));
   $$("[data-clevel]", el).forEach((b) => (b.onclick = () => { S().settings.cardLevel = b.dataset.clevel; Store.save(); renderCards(); }));
   $$("[data-fcmode]", el).forEach((b) => (b.onclick = () => { fc.browse = b.dataset.fcmode === "browse"; renderCards(); }));
+  bindDeckToggle(el);
   $("#fc-sec").onchange = (e) => { S().settings.cardSection = e.target.value; Store.save(); renderCards(); };
   $("#fc-n").onchange = (e) => { S().settings.cardsNewPerDay = Math.max(0, +e.target.value || 0); Store.save(); renderCards(); };
   const rv = $("#fc-reveal"); if (rv) rv.onclick = revealCard;
@@ -1133,6 +1143,105 @@ function rateCard(r) {
   if (!prev) d.newCards = (d.newCards || 0) + 1;
   cs[fc.card.id] = schedule(prev, r);
   d.cards++; Store.save(); updateBadges(); renderCards();
+}
+
+// ---- Interview deck ------------------------------------------------------
+// Day d (1-based) unlocks IV.days[d-1]'s cards; every unlocked card is due once per calendar
+// day. "Again" sends a card to the back of today's session; "Got it" closes it until tomorrow.
+const ivActive = () => !!IV && now() < new Date(IV.when).getTime() + 2 * DAY;
+function cardDeck() {
+  if (!IV) return "library";
+  return S().settings.cardDeck || (ivActive() ? "interview" : "library");
+}
+function deckToggle(cur) {
+  if (!IV) return "";
+  return `<div class="fc-bar"><div class="seg deck-seg"><button data-fcdeck="interview" class="${cur === "interview" ? "on" : ""}">${esc(IV.title)}</button><button data-fcdeck="library" class="${cur === "library" ? "on" : ""}">All cards</button></div></div>`;
+}
+function bindDeckToggle(el) {
+  $$("[data-fcdeck]", el).forEach((b) => (b.onclick = () => {
+    S().settings.cardDeck = b.dataset.fcdeck; Store.save(); fc.browse = false;
+    history.replaceState(null, "", b.dataset.fcdeck === "interview" ? "#cards/interview" : "#cards");
+    renderCards();
+  }));
+}
+function ivDay(key = dayKey()) {
+  let d = 1;
+  IV.days.forEach((x, i) => { if (key >= x.date) d = i + 1; });
+  return d;
+}
+function ivQueue() {
+  const D = ivDay(), t0 = startOfDay(), cs = S().cards;
+  const open = IV.cards.filter((c) => c.day <= D);
+  const touched = (c) => !!cs[c.id] && cs[c.id].last >= t0;
+  const todo = open.filter((c) => !(touched(c) && cs[c.id].stage > 0));
+  const fresh = todo.filter((c) => !touched(c));
+  const again = todo.filter(touched).sort((a, b) => cs[a.id].last - cs[b.id].last);
+  return { day: D, open, done: open.length - todo.length, todo: fresh.concat(again) };
+}
+function ivAnswerHtml(card) {
+  return `${card.code ? codeBlock(card.code) : ""}${card.html ? `<div class="note iv-note">${card.html}</div>` : ""}`;
+}
+function ivBrowseHtml(D) {
+  const cs = S().cards, t0 = startOfDay();
+  return `<div class="fc-browse"><p class="muted small">Tap a card to see its answer. Browsing doesn't count as a review.</p>${IV.days.map((d, i) => {
+    const list = IV.cards.filter((c) => c.day === i + 1);
+    return `<h3>${esc(d.label)}: ${esc(d.focus)} <span class="muted small">${list.length}${i + 1 > D ? " · unlocks that day" : ""}</span></h3>${list.map((c) => {
+      const r = cs[c.id], done = r && r.last >= t0 && r.stage > 0;
+      return `<details class="fc-item"><summary>${esc(c.front)}${c.topic ? `<span class="tag">${esc(c.topic)}</span>` : ""}${done ? `<span class="done-mark" title="done today">✓</span>` : r ? "" : `<span class="dot-new" title="not studied yet"></span>`}</summary>
+        <div class="fc-item-body">${ivAnswerHtml(c)}</div></details>`;
+    }).join("")}`;
+  }).join("")}</div>`;
+}
+function renderInterview() {
+  const el = $("#view-cards"), q = ivQueue(), cs = S().cards, t0 = startOfDay();
+  const info = IV.days[q.day - 1], when = new Date(IV.when);
+  const perDay = IV.days.map((_, i) => IV.cards.filter((c) => c.day === i + 1).length);
+  const card = fc.browse ? null : q.todo[0] || null;
+  fc.card = card; fc.shown = false; fc.iv = true;
+  const daysTo = Math.round((startOfDay(when.getTime()) - t0) / DAY);
+  const countdown = daysTo > 1 ? `in ${daysTo} days` : daysTo === 1 ? "tomorrow" : daysTo === 0 ? "today" : "done";
+  const strip = `<div class="iv-days">${IV.days.map((d, i) => `<div class="iv-day ${i + 1 < q.day ? "past" : i + 1 === q.day ? "now" : "next"}"><b>${esc(d.label)}</b><span>${esc(d.focus)}</span><small>+${perDay[i]} cards</small></div>`).join("")}</div>`;
+  let body;
+  if (fc.browse) {
+    body = ivBrowseHtml(q.day);
+  } else if (!card) {
+    const next = IV.days[q.day];
+    body = `<div class="fc empty"><div class="big">✓</div><h2>Done for today</h2><p>All ${q.open.length} cards unlocked so far are done. ${next
+      ? `Tomorrow (${esc(next.label)}) they all come back, plus ${perDay[q.day]} new ones: ${esc(next.focus.toLowerCase())}.`
+      : "That's the whole deck."}</p></div>`;
+  } else {
+    const r = cs[card.id], again = r && r.last >= t0 && r.stage === 0;
+    body = `<div class="fc"><div class="kind">${card.code ? "Write it" : "Say it"}<span class="tag">${esc(IV.days[card.day - 1].label)}</span>${card.topic ? `<span class="tag">${esc(card.topic)}</span>` : ""}${!r ? `<span class="new-badge">NEW</span>` : again ? `<span class="new-badge again">AGAIN</span>` : ""}</div>
+      <div class="front">${esc(card.front)}</div>
+      <div class="ask">${card.code ? "Write the code in your head or on paper, then reveal." : "Say your answer out loud, then reveal."}</div>
+      <div class="answer" id="fc-answer" hidden>${ivAnswerHtml(card)}</div><div class="grow"></div>
+      <button class="btn primary reveal-btn" id="fc-reveal">Show answer <kbd>Space</kbd></button>
+      <div class="rate iv-rate" id="fc-rate" hidden>
+        <button class="again" data-ivrate="again">Again <kbd>1</kbd><small>later in this session</small></button>
+        <button class="good" data-ivrate="good">Got it <kbd>2</kbd><small>back tomorrow</small></button>
+      </div></div>`;
+  }
+  const whenTxt = when.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  el.innerHTML = `<div class="fc-wrap">
+    <div class="page-title"><h1>Flashcards</h1><span class="muted">${esc(IV.title)} · ${esc(whenTxt)} · ${countdown}</span></div>
+    ${deckToggle("interview")}
+    ${strip}
+    <div class="fc-bar"><span class="muted small">Day ${q.day} of ${IV.days.length}: <b>${esc(info.focus)}</b> · ${q.done}/${q.open.length} done today${q.todo.length ? ` · ${q.todo.length} to go` : ""}</span><span class="grow"></span>
+      <div class="seg"><button data-fcmode="study" class="${fc.browse ? "" : "on"}">Study</button><button data-fcmode="browse" class="${fc.browse ? "on" : ""}">Browse</button></div></div>
+    ${body}</div>`;
+  if (fc.browse) $$("details.fc-item", el).forEach((d) => d.addEventListener("toggle", () => { if (d.open) highlight(d); }));
+  else highlight(el);
+  const cur = $(".iv-day.now", el); if (cur) cur.parentElement.scrollLeft = Math.max(0, cur.offsetLeft - cur.parentElement.offsetLeft - 24);
+  bindDeckToggle(el);
+  $$("[data-fcmode]", el).forEach((b) => (b.onclick = () => { fc.browse = b.dataset.fcmode === "browse"; renderCards(); }));
+  const rv = $("#fc-reveal"); if (rv) rv.onclick = revealCard;
+  $$("[data-ivrate]", el).forEach((b) => (b.onclick = () => ivRate(b.dataset.ivrate)));
+}
+function ivRate(r) {
+  if (!fc.card || !fc.shown || !fc.iv) return;
+  const cs = S().cards;
+  cs[fc.card.id] = schedule(cs[fc.card.id], r === "again" ? "again" : "good");
+  day().cards++; Store.save(); updateBadges(); renderCards();
 }
 
 // ===========================================================================
@@ -1507,7 +1616,7 @@ function menuAct(a) {
       <tr><td><kbd>Alt</kbd>+<kbd>N</kbd></td><td>Next problem (also <kbd>N</kbd> after an accepted submit)</td></tr>
       <tr><td><kbd>${MOD}</kbd>+<kbd>/</kbd></td><td>Toggle comment</td></tr>
       <tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Indent / dedent (4 spaces)</td></tr>
-      <tr><td><kbd>Space</kbd>, <kbd>1</kbd>–<kbd>4</kbd></td><td>Flashcards: show answer, rate Again / Hard / Good / Easy</td></tr>
+      <tr><td><kbd>Space</kbd>, <kbd>1</kbd>–<kbd>4</kbd></td><td>Flashcards: show answer, rate Again / Hard / Good / Easy (interview deck: <kbd>1</kbd> Again, <kbd>2</kbd> Got it)</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Close dialogs and menus</td></tr></table><div class="acts"><button class="btn" data-close>Close</button></div>`);
   } else if (a === "about") {
     const counts = SECTIONS.map((s) => `${esc(s.title)}: ${PROBS.filter((p) => p.section === s.key).length}`).join(" · ");
@@ -1554,7 +1663,7 @@ function updateBadges() {
   const left = plan ? plan.due.concat(plan.fresh).filter((id) => !doneToday(id)).length : "";
   $("#badge-today").textContent = left || "";
   const cq = cardQueue("all");
-  $("#badge-cards").textContent = cq.due.length || "";
+  $("#badge-cards").textContent = (cq.due.length + (ivActive() ? ivQueue().todo.length : 0)) || "";
 }
 
 const VIEWS = ["problems", "today", "review", "cards", "playground", "mock", "bricks", "stats"];
@@ -1584,7 +1693,7 @@ function route() {
   showView(v);
   if (v === "today") renderToday();
   else if (v === "review") renderReview();
-  else if (v === "cards") renderCards();
+  else if (v === "cards") { if (IV && (arg === "interview" || arg === "library")) S().settings.cardDeck = arg; renderCards(); }
   else if (v === "playground") { if (!pg.loaded) { pg.loaded = true; loadPgDraft(); } renderPlayground(); }
   else if (v === "mock") renderMock();
   else if (v === "bricks") renderBricks();
@@ -1606,7 +1715,7 @@ document.addEventListener("keydown", (e) => {
     if (!typingTarget(e) && !mod && !e.altKey && (e.key === "n" || e.key === "N") && view.accepted) { e.preventDefault(); navigate("next"); return; }
   } else if (activeView === "cards" && !typingTarget(e) && !mod) {
     if ((e.key === " " || e.key === "Enter") && fc.card) { e.preventDefault(); if (!fc.shown) revealCard(); return; }
-    const r = { 1: "again", 2: "hard", 3: "good", 4: "easy" }[e.key]; if (r && fc.shown) { e.preventDefault(); rateCard(r); }
+    const r = { 1: "again", 2: "hard", 3: "good", 4: "easy" }[e.key]; if (r && fc.shown) { e.preventDefault(); if (fc.iv) ivRate(r); else rateCard(r); }
   } else if ((activeView === "playground" || activeView === "mock") && mod && e.key === "Enter" && !typingTarget(e)) {
     e.preventDefault(); activeView === "playground" ? pgRun(pg, "#pg-out") : mk.attempt && pgRun(mk, "#mk-out");
   }

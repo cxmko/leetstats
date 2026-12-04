@@ -51,7 +51,8 @@
   <section class="view" id="view-problems">
     <aside class="sidebar" id="sidebar">
       <div class="side-head">
-        <input type="search" id="search" placeholder="Search problems…" autocomplete="off" spellcheck="false">
+        <div class="side-top"><input type="search" id="search" placeholder="Search problems…" autocomplete="off" spellcheck="false">
+          <button class="pane-min" data-min="side" title="Hide the problem list" aria-label="Hide the problem list">‹</button></div>
         <div class="filters">
           <select id="f-section" aria-label="Section"><option value="">All sections</option></select>
           <div class="multi" id="f-topic">
@@ -70,8 +71,15 @@
         <div class="side-count" id="side-count"></div>
       </div>
       <ol class="plist" id="plist"></ol>
+      <button class="pane-strip" data-restore="side" title="Show the problem list"><span>Problems</span> ›</button>
     </aside>
-    <article class="problem" id="problem"></article>
+    <div class="gutter v" data-gutter="side" title="Drag to resize · double-click to reset"></div>
+    <div class="prob-wrap">
+      <button class="pane-min" data-min="prob" title="Hide the statement" aria-label="Hide the statement">‹</button>
+      <article class="problem" id="problem"></article>
+      <button class="pane-strip" data-restore="prob" title="Show the statement"><span>Statement</span> ›</button>
+    </div>
+    <div class="gutter v" data-gutter="main" title="Drag to resize · double-click to reset"></div>
     <section class="workbench">
       <div class="toolbar">
         <button class="btn primary" id="run-btn" title="Run on the example (Ctrl/Cmd+Enter)">▶ Run</button>
@@ -94,6 +102,10 @@
         </div>
       </div>
       <div class="editor-host" id="editor-host"></div>
+      <div class="res-bar" data-gutter="wb" title="Drag to resize · double-click to reset">
+        <span class="grip" aria-hidden="true"></span><span class="lbl">Output</span><span class="grow"></span>
+        <button class="pane-min" data-min="res" title="Minimize the output (bigger editor)" aria-label="Minimize the output">▾</button>
+        <button class="pane-min" data-max="res" title="Maximize the output" aria-label="Maximize the output">▴</button></div>
       <div class="results" id="results">
         <div class="results-empty">Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) tries your code on the example. Submit (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd>) runs the hidden tests.</div>
       </div>

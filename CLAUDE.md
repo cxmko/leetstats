@@ -264,6 +264,11 @@ and keep lines short for phones. For a new interview, replace `INTERVIEW` and
   using a token kept under the separate key `leetstats.sync` (never exported or
   synced). `mergeProgress()` must stay idempotent: newest activity wins per
   problem/card, counters take the max, drafts keep the local copy.
+- Flashcards deck = card type x `settings.cardMix` ({section: level}); "Mixed" order
+  picks each new card's section uniformly at random (seeded by day + reviews done)
+  and keeps each section essentials-first. The problem view's pane sizes and
+  minimized panes live under the localStorage key `leetstats.layout` (per device,
+  never synced).
 - Problem sections are data-driven (`SECTIONS` in `_meta.py`); the app adds a
   newly introduced section to existing users' Today selection once.
 - file:// constraints: the worker is a classic Blob worker with

@@ -190,3 +190,15 @@ after an interruption. Newest entries at the bottom.
   warnings as errors (pinned env): 507/508 clean, 1 skipped (read_excel).
   Fixed one card it caught (`df.round(2)` warns on date columns in pandas 3).
 
+## 2026-12-04: section mix for flashcards, resizable problem view
+
+- Flashcards: pick any set of sections, each with its own level (All, Basics,
+  Core, Advanced), with live counts; "In order" (most-used first) or "Mixed"
+  (each new card from a randomly picked section, equal chances, each section
+  still essentials-first). Old single-section settings migrate.
+- Problem view: drag the gutters between list / statement / editor and the
+  Output bar between editor and output (double-click resets); minimize the
+  list, the statement or the output, or maximize the output. Saved per device.
+  Browser-checked at 1440 px and 390 px (CodeMirror refreshes on resize, no
+  horizontal overflow).
+

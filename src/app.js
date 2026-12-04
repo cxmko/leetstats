@@ -521,6 +521,87 @@ const view = {
   editor: null, tick: null, lastTick: 0, runStarted: 0,
 };
 
+// ---- Problem view layout: draggable gutters and minimizable panes ----------
+// Sizes are per device (localStorage key below), never synced: a phone and a PC want different layouts.
+const Layout = (() => {
+  const KEY = "leetstats.layout", DEF = { side: 300, ed: 55 };
+  let st = {};
+  try { st = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { st = {}; }
+  st.min = st.min || {};
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* private mode */ } };
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const root = () => $("#view-problems");
+  let raf = 0;
+  const refresh = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => view.editor && view.editor.refresh()); };
+  function apply() {
+    const r = root(); if (!r) return;
+    r.style.setProperty("--side-w", (st.min.side && window.innerWidth > 1180 ? 30 : st.side || DEF.side) + "px");
+    const w = r.clientWidth;
+    if (st.min.prob) r.style.setProperty("--prob-w", "30px");
+    else if (st.prob && w) {
+      const sideW = window.innerWidth > 1180 ? (st.min.side ? 30 : st.side || DEF.side) + 6 : 0;
+      r.style.setProperty("--prob-w", clamp(st.prob, 240, Math.max(240, w - sideW - 6 - 320)) + "px");
+    } else r.style.removeProperty("--prob-w");
+    r.style.setProperty("--ed-h", (st.ed || DEF.ed) + "%");
+    // the list is a drawer below 1181 px, so "minimized" only means something on wide screens
+    r.classList.toggle("min-side", !!st.min.side && window.innerWidth > 1180);
+    ["prob", "res"].forEach((k) => r.classList.toggle("min-" + k, !!st.min[k]));
+    r.classList.toggle("max-res", !!st.maxRes);
+    $$("[data-min='res']", r).forEach((b) => b.classList.toggle("on", !!st.min.res));
+    $$("[data-max='res']", r).forEach((b) => b.classList.toggle("on", !!st.maxRes));
+    refresh();
+  }
+  function drag(e, which) {
+    if (e.button !== 0 || e.target.closest("button") || window.innerWidth <= 820) return;
+    e.preventDefault();
+    const r = root(), wb = $(".workbench", r);
+    document.body.classList.add("dragging", which === "wb" ? "drag-row" : "drag-col");
+    const move = (ev) => {
+      if (which === "side") st.side = clamp(ev.clientX - r.getBoundingClientRect().left, 180, r.clientWidth * 0.4);
+      else if (which === "main") {
+        const left = $(".prob-wrap", r).getBoundingClientRect().left;
+        st.prob = clamp(ev.clientX - left, 240, r.getBoundingClientRect().right - left - 326);
+        st.min.prob = false;
+      } else {
+        const top = $("#editor-host").getBoundingClientRect().top, h = wb.getBoundingClientRect().height;
+        st.ed = clamp(((ev.clientY - top) / h) * 100, 10, 85);
+        st.min.res = false; st.maxRes = false;
+      }
+      apply();
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      document.body.classList.remove("dragging", "drag-row", "drag-col");
+      save();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up, { once: true });
+  }
+  function init() {
+    const r = root();
+    $$("[data-gutter]", r).forEach((g) => {
+      const which = g.dataset.gutter;
+      g.addEventListener("pointerdown", (e) => drag(e, which));
+      g.addEventListener("dblclick", (e) => {
+        if (e.target.closest("button")) return;
+        if (which === "side") delete st.side; else if (which === "main") delete st.prob; else delete st.ed;
+        save(); apply();
+      });
+    });
+    $$("[data-min]", r).forEach((b) => (b.onclick = () => {
+      const k = b.dataset.min;
+      st.min[k] = !st.min[k];
+      if (k === "res" && st.min.res) st.maxRes = false;
+      save(); apply();
+    }));
+    $$("[data-restore]", r).forEach((b) => (b.onclick = () => { st.min[b.dataset.restore] = false; save(); apply(); }));
+    $$("[data-max='res']", r).forEach((b) => (b.onclick = () => { st.maxRes = !st.maxRes; if (st.maxRes) st.min.res = false; save(); apply(); }));
+    window.addEventListener("resize", apply);
+    apply();
+  }
+  return { init, apply };
+})();
+
 function initProblemsView() {
   // filters
   const fs = $("#f-section");
@@ -1035,7 +1116,9 @@ const CARD_TYPES = [["all", "All types"], ["syntax", "Syntax"], ["recall", "Reca
 // "syntax" = the standalone recall cards (content/cards.py), without the cards made from problem solutions.
 const cardRank = (c) => c.rank || 1e6;
 const LEVEL_RANK = { basics: 0, core: 1, advanced: 2 };
-// Deck = type x level x section. Older saves stored a single `deck` (type or section): migrate it once.
+// Deck = card type x a mix of sections, each with its own level ("all", "basics", "core", "advanced").
+// Older saves stored a single `deck`, then one section + one level: both migrate once into `cardMix`.
+const CARD_SECTIONS = DATA.sections.map((x) => x.key).filter((k) => ALL_CARDS.some((c) => c.section === k));
 function cardFilter() {
   const s = S().settings;
   if (!s.cardType) {
@@ -1044,19 +1127,52 @@ function cardFilter() {
     s.cardSection = DATA.sections.some((x) => x.key === d) ? d : "";
     s.cardLevel = "all";
   }
-  return { type: s.cardType, level: s.cardLevel || "all", section: s.cardSection || "" };
+  if (!s.cardMix) {
+    const lvl = s.cardLevel || "all";
+    s.cardMix = Object.fromEntries((s.cardSection ? [s.cardSection] : CARD_SECTIONS).map((k) => [k, lvl]));
+  }
+  return { type: s.cardType, mix: s.cardMix, order: s.cardOrder || "order" };
 }
 function cardMatches(c, f) {
-  return (f.type === "all" || c.type === f.type || (f.type === "syntax" && c.extra)) && (f.level === "all" || c.level === f.level) && (!f.section || c.section === f.section);
+  if (!(f.type === "all" || c.type === f.type || (f.type === "syntax" && c.extra))) return false;
+  if (!f.mix) return true;
+  const lvl = f.mix[c.section];
+  return lvl !== undefined && (lvl === "all" || c.level === lvl);
+}
+// Seeded PRNG for the "mixed" order: the same day gives the same sequence, so the queue doesn't
+// reshuffle on every render.
+function seededRandom(seedText) {
+  let h = 2166136261;
+  for (let i = 0; i < seedText.length; i++) h = Math.imul(h ^ seedText.charCodeAt(i), 16777619);
+  return () => {
+    h += 0x6d2b79f5; let t = h;
+    t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// Mixed: each next new card comes from a section picked uniformly at random among the chosen
+// sections that still have cards; inside a section the essentials-first order is kept.
+function mixSections(cards, seed) {
+  const groups = new Map();
+  cards.forEach((c) => { if (!groups.has(c.section)) groups.set(c.section, []); groups.get(c.section).push(c); });
+  const lists = [...groups.values()], rnd = seededRandom(seed), out = [];
+  while (lists.length) {
+    const i = Math.floor(rnd() * lists.length);
+    out.push(lists[i].shift());
+    if (!lists[i].length) lists.splice(i, 1);
+  }
+  return out;
 }
 function cardQueue(f) {
-  if (!f || f === "all") f = { type: "all", level: "all", section: "" };
+  if (!f || f === "all") f = { type: "all", mix: null, order: "order" };
   const t = now(), cs = S().cards;
   const inDeck = ALL_CARDS.filter((c) => cardMatches(c, f));
   const due = inDeck.filter((c) => cs[c.id] && cs[c.id].due <= t).sort((a, b) => cs[a.id].due - cs[b.id].due);
   // new cards: basics first, then core, then advanced (stable within a level)
-  const fresh = inDeck.filter((c) => !cs[c.id]).map((c, i) => [c, i])
+  let fresh = inDeck.filter((c) => !cs[c.id]).map((c, i) => [c, i])
     .sort((a, b) => (LEVEL_RANK[a[0].level] - LEVEL_RANK[b[0].level]) || (cardRank(a[0]) - cardRank(b[0])) || a[1] - b[1]).map((x) => x[0]);
+  // reseeded after every review so each pick is a fresh draw, yet stable while a card is on screen
+  if (f.order === "mixed") fresh = mixSections(fresh, `${dayKey()}|${day().cards || 0}|${Object.keys(f.mix || {}).sort()}`);
   const left = Math.max(0, S().settings.cardsNewPerDay - (day().newCards || 0));
   const seen = inDeck.length - fresh.length;
   return { due, fresh: fresh.slice(0, left), freshTotal: fresh.length, total: inDeck.length, seen, cards: inDeck };
@@ -1088,7 +1204,17 @@ function renderCards() {
   const el = $("#view-cards"), f = cardFilter(), q = cardQueue(f);
   const count = (patch) => ALL_CARDS.filter((c) => cardMatches(c, { ...f, ...patch })).length;
   const seg = (attr, items, cur) => `<div class="seg">${items.map(([k, l]) =>
-    `<button data-${attr}="${k}" class="${cur === k ? "on" : ""}">${l} <span class="cnt">${count({ [attr === "ctype" ? "type" : "level"]: k })}</span></button>`).join("")}</div>`;
+    `<button data-${attr}="${k}" class="${cur === k ? "on" : ""}">${l} <span class="cnt">${count({ type: k })}</span></button>`).join("")}</div>`;
+  const ofType = ALL_CARDS.filter((c) => cardMatches(c, { type: f.type, mix: null }));
+  const secCount = (k, lvl) => ofType.filter((c) => c.section === k && (lvl === "all" || c.level === lvl)).length;
+  const mixHtml = `<div class="fc-mix">${CARD_SECTIONS.filter((k) => secCount(k, "all")).map((k) => {
+    const on = f.mix[k] !== undefined, lvl = on ? f.mix[k] : "all";
+    return `<div class="mix-row ${on ? "on" : ""}"><label><input type="checkbox" data-mixsec="${k}" ${on ? "checked" : ""}> ${esc(SEC_TITLE[k] || k)}</label>
+      <select data-mixlvl="${k}" ${on ? "" : "disabled"} aria-label="Level for ${esc(SEC_TITLE[k] || k)}">${[["all", "All levels"], ...CARD_LEVELS].map(([v, t]) =>
+        `<option value="${v}" ${lvl === v ? "selected" : ""}>${t} (${secCount(k, v)})</option>`).join("")}</select></div>`;
+  }).join("")}
+    <div class="mix-actions"><button class="btn ghost small" data-mixall="1">All</button><button class="btn ghost small" data-mixall="0">None</button>
+      <div class="seg"><button data-corder="order" class="${f.order === "mixed" ? "" : "on"}" title="Most-used first: NumPy/pandas essentials, then the rest">In order</button><button data-corder="mixed" class="${f.order === "mixed" ? "on" : ""}" title="Each new card comes from a randomly picked section (equal chances); each section stays essentials-first">Mixed</button></div></div></div>`;
   const card = fc.browse ? null : q.due[0] || q.fresh[0] || null;
   fc.card = card; fc.shown = false;
   let body;
@@ -1109,13 +1235,12 @@ function renderCards() {
         ${["again", "hard", "good", "easy"].map((r, i) => `<button class="${r}" data-rate="${r}">${r[0].toUpperCase() + r.slice(1)} <kbd>${i + 1}</kbd><small>${previewInterval(srs, r)}</small></button>`).join("")}
       </div></div>`;
   }
-  const secOpts = DATA.sections.map((s) => [s.key, s.title, count({ section: s.key })]).filter((x) => x[2]);
   el.innerHTML = `<div class="fc-wrap">
     <div class="page-title"><h1>Flashcards</h1><span class="muted">${q.due.length} due · ${q.fresh.length} new today · ${q.seen}/${q.total} studied in this deck</span></div>
     ${deckToggle("library")}
-    <div class="fc-bar">${seg("ctype", CARD_TYPES, f.type)}${seg("clevel", [["all", "All levels"], ...CARD_LEVELS], f.level)}</div>
+    <div class="fc-bar">${seg("ctype", CARD_TYPES, f.type)}</div>
+    ${mixHtml}
     <div class="fc-bar">
-      <select id="fc-sec" aria-label="Section"><option value="">All sections (${count({ section: "" })})</option>${secOpts.map(([k, t, n]) => `<option value="${k}" ${f.section === k ? "selected" : ""}>${esc(t)} (${n})</option>`).join("")}</select>
       <label class="small muted">New per day <input type="number" id="fc-n" min="0" max="500" value="${S().settings.cardsNewPerDay}" style="width:62px;padding:3px 6px"></label>
       <span class="grow"></span>
       <div class="seg"><button data-fcmode="study" class="${fc.browse ? "" : "on"}">Study</button><button data-fcmode="browse" class="${fc.browse ? "on" : ""}">Browse</button></div></div>
@@ -1126,11 +1251,22 @@ function renderCards() {
     highlight(el);
   }
   $$("[data-ctype]", el).forEach((b) => (b.onclick = () => { S().settings.cardType = b.dataset.ctype; Store.save(); renderCards(); }));
-  $$("[data-clevel]", el).forEach((b) => (b.onclick = () => { S().settings.cardLevel = b.dataset.clevel; Store.save(); renderCards(); }));
+  const mix = S().settings.cardMix;
+  $$("[data-mixsec]", el).forEach((b) => (b.onchange = () => { const k = b.dataset.mixsec; if (b.checked) mix[k] = mix[k] || "all"; else delete mix[k]; Store.save(); renderCards(); }));
+  $$("[data-mixlvl]", el).forEach((b) => (b.onchange = () => { mix[b.dataset.mixlvl] = b.value; Store.save(); renderCards(); }));
+  $$("[data-mixall]", el).forEach((b) => (b.onclick = () => {
+    if (b.dataset.mixall === "1") CARD_SECTIONS.forEach((k) => { if (mix[k] === undefined) mix[k] = "all"; });
+    else Object.keys(mix).forEach((k) => delete mix[k]);
+    Store.save(); renderCards();
+  }));
+  $$("[data-corder]", el).forEach((b) => (b.onclick = () => { S().settings.cardOrder = b.dataset.corder; Store.save(); renderCards(); }));
   $$("[data-fcmode]", el).forEach((b) => (b.onclick = () => { fc.browse = b.dataset.fcmode === "browse"; renderCards(); }));
   bindDeckToggle(el);
-  $("#fc-sec").onchange = (e) => { S().settings.cardSection = e.target.value; Store.save(); renderCards(); };
-  $("#fc-n").onchange = (e) => { S().settings.cardsNewPerDay = Math.max(0, +e.target.value || 0); Store.save(); renderCards(); };
+  $("#fc-n").onchange = (e) => {
+    const v = Math.max(0, +e.target.value || 0);
+    if (v === S().settings.cardsNewPerDay) return;
+    S().settings.cardsNewPerDay = v; Store.save(); setTimeout(renderCards, 0);   // not while the input is mid-blur
+  };
   const rv = $("#fc-reveal"); if (rv) rv.onclick = revealCard;
   $$("[data-rate]", el).forEach((b) => (b.onclick = () => rateCard(b.dataset.rate)));
 }
@@ -1679,6 +1815,7 @@ function showView(name) {
   if (act && tabs && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, act.offsetLeft - tabs.clientWidth / 2 + act.offsetWidth / 2);
   $("#drawer-btn").style.visibility = name === "problems" ? "visible" : "hidden";
   if (name !== "problems") document.body.classList.remove("drawer-open");
+  else Layout.apply();
 }
 function route() {
   const h = location.hash.replace(/^#/, "");
@@ -1743,6 +1880,7 @@ function init() {
   trackNewProblems();
   initMenu();
   initProblemsView();
+  Layout.init();
   renderList();
   initPlayground();
   window.addEventListener("hashchange", route);

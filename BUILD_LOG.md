@@ -168,3 +168,25 @@ after an interruption. Newest entries at the bottom.
   filters, new columns, groupby... down to read_excel); new cards and Browse
   follow that rank within a level. Browser-checked on a 390 px phone.
 
+## 2026-12-04: syntax cards gap pass
+
+- 222 new syntax cards (rx-287 to rx-508), filling gaps from essentials to
+  advanced in every section: NumPy 42 (full/like, fancy indexing, argmin,
+  any/all, distributions, multivariate normal, views vs copies, histogram/
+  digitize/searchsorted, lstsq, norms, meshgrid, bincount, sliding windows,
+  eigh, Cholesky), pandas 73 (sort by two keys, normalized counts, ~isin,
+  shift/diff, named aggregation, pivot/pivot_table/melt/stack, crosstab,
+  merge with left_on/right_on, anti-join, validate, cut/qcut, rank,
+  cumcount, top-n per group, filter, str methods, to_numeric, dates, ewm,
+  time windows, asfreq/reindex, get_dummies, explode, merge_asof, MultiIndex
+  xs/IndexSlice, OHLC, grouped resample, winsorizing, nullable/ordered
+  dtypes, pipe), plain Python 31, plotting 21, scikit-learn 22, statistics
+  16, quant 17. Totals: 508 syntax cards (210 basics, 229 core,
+  69 advanced).
+- `ESSENTIALS_ORDER` now ranks every syntax card: NumPy + pandas by
+  frequency of use (all levels), then Python, stats, quant, plotting,
+  sklearn by topic.
+- New `tools/check_cards.py`: runs every answer against fixtures with
+  warnings as errors (pinned env): 507/508 clean, 1 skipped (read_excel).
+  Fixed one card it caught (`df.round(2)` warns on date columns in pandas 3).
+

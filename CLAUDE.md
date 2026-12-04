@@ -41,6 +41,7 @@ its own.
 | `build.py` | static checks, then the engine run (cached by content hash), then `index.html` + `COVERAGE.md` |
 | `src/` | `template.html`, `app.css`, `app.js` (UI), `worker.js` (Pyodide worker) |
 | `tools/run_pyodide.mjs` | runs `runtime/validate.py` inside Pyodide under Node |
+| `tools/check_cards.py` | executes every syntax card's answer against small fixtures (warnings are errors) |
 | `.build/cache.json` | validation cache (safe to delete; forces revalidation) |
 
 ## Problem schema
@@ -219,9 +220,12 @@ Flashcards: add `RECALL_EXTRA` / `PREDICT` entries in `content/cards.py`
 Flashcards page filters decks by type x level x section and has a Browse mode;
 cards generated from problems take their level from the difficulty (Easy ->
 basics, Medium -> core, Hard -> advanced). The "Syntax" type shows only the
-`RECALL_EXTRA` cards; `ESSENTIALS_ORDER` in `content/cards.py` ranks the
-NumPy/pandas basics by how often they're used (new cards follow that rank
-within a level). Never write predict-card outputs by
+`RECALL_EXTRA` cards; `ESSENTIALS_ORDER` in `content/cards.py` sets the study
+order (new cards follow it within a level): an explicit NumPy + pandas list by
+frequency of use, then the other sections by section and topic. Add a new
+NumPy/pandas card's id to `_NUMPY_PANDAS_ORDER` where it belongs, and run
+`python tools/check_cards.py` (pinned env) so every answer is executed against
+fixtures (add an override there if a card needs its own). Never write predict-card outputs by
 hand: the build runs the snippet. Playground prompts: `content/playground.py`; each
 step's code must run without errors or warnings in the preloaded namespace.
 

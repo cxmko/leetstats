@@ -160,3 +160,11 @@ after an interruption. Newest entries at the bottom.
   CPython engine in this environment was used only to recheck the problems:
   224/224 pass, np-011's timed wrong solution is only slow enough in Pyodide).
 
+## 2026-12-04: syntax deck in frequency order
+
+- Flashcards type "Syntax": only the standalone recall cards (no cards made
+  from problem solutions). `ESSENTIALS_ORDER` ranks the 80 NumPy + pandas
+  basics by how often they're used (read_csv, head, shape, column selection,
+  filters, new columns, groupby... down to read_excel); new cards and Browse
+  follow that rank within a level. Browser-checked on a 390 px phone.
+

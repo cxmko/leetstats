@@ -218,7 +218,10 @@ Flashcards: add `RECALL_EXTRA` / `PREDICT` entries in `content/cards.py`
 `advanced`; the build rejects anything else) and a short `topic`. The
 Flashcards page filters decks by type x level x section and has a Browse mode;
 cards generated from problems take their level from the difficulty (Easy ->
-basics, Medium -> core, Hard -> advanced). Never write predict-card outputs by
+basics, Medium -> core, Hard -> advanced). The "Syntax" type shows only the
+`RECALL_EXTRA` cards; `ESSENTIALS_ORDER` in `content/cards.py` ranks the
+NumPy/pandas basics by how often they're used (new cards follow that rank
+within a level). Never write predict-card outputs by
 hand: the build runs the snippet. Playground prompts: `content/playground.py`; each
 step's code must run without errors or warnings in the preloaded namespace.
 

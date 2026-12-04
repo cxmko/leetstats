@@ -544,9 +544,14 @@ def main():
                            "level": c.get("level", "core"),
                            "code": dedent(c["code"]).rstrip("\n"), "output": res["output"],
                            "note": md(c.get("note", ""))})
+    rank = {cid: i + 1 for i, cid in enumerate(cards_mod.get("ESSENTIALS_ORDER", []))}
+    unknown = sorted(set(rank) - {c["id"] for c in recall_extra})
+    if unknown:
+        raise SystemExit(f"ESSENTIALS_ORDER lists unknown recall cards: {unknown}")
     recall_cards = [{"id": c["id"], "section": c.get("section", ""), "level": c.get("level", "core"),
                      "topic": c.get("topic", ""), "front": c["front"],
-                     "back": textwrap.dedent(c["back"]).strip(), **({"note": c["note"]} if c.get("note") else {})}
+                     "back": textwrap.dedent(c["back"]).strip(), **({"note": c["note"]} if c.get("note") else {}),
+                     **({"rank": rank[c["id"]]} if c["id"] in rank else {})}
                     for c in recall_extra]
     bad_levels = [c["id"] for c in recall_extra + predict if c.get("level", "core") not in ("basics", "core", "advanced")]
     if bad_levels:

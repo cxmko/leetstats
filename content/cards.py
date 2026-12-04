@@ -544,6 +544,22 @@ RECALL_EXTRA = [
          back="stats.kstest(z, 'norm')"),
 ]
 
+# NumPy + pandas basics in the order you'd use them most (Flashcards shows new cards of a
+# level in this order; unlisted cards follow in file order). Ids only: add, never renumber.
+ESSENTIALS_ORDER = [
+    "rx-192", "rx-194", "rx-195", "rx-196", "rx-199", "rx-200", "rx-201", "rx-206",
+    "rx-220", "rx-219", "rx-143", "rx-147", "rx-155", "rx-152", "rx-154", "rx-211",
+    "rx-214", "rx-216", "rx-229", "rx-221", "rx-222", "rx-204", "rx-198", "rx-144",
+    "rx-145", "rx-166", "rx-032", "rx-158", "rx-225", "rx-226", "rx-213", "rx-215",
+    "rx-223", "rx-228", "rx-202", "rx-203", "rx-205", "rx-207", "rx-208", "rx-217",
+    "rx-004", "rx-006", "rx-148", "rx-151", "rx-153", "rx-156", "rx-157", "rx-160",
+    "rx-161", "rx-165", "rx-231", "rx-212", "rx-008", "rx-232", "rx-233", "rx-209",
+    "rx-168", "rx-163", "rx-164", "rx-030", "rx-167", "rx-162", "rx-150", "rx-149",
+    "rx-146", "rx-169", "rx-034", "rx-159", "rx-230", "rx-218", "rx-227", "rx-224",
+    "rx-023", "rx-027", "rx-210", "rx-197", "rx-012", "rx-234", "rx-003", "rx-193",
+]
+
+
 PREDICT = [
     # ---------------------------------------------------------------- pandas: groupby
     dict(id="po-001", section="pandas", level="core", topic="transform vs agg", code="""

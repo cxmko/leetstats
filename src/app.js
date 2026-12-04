@@ -1031,7 +1031,9 @@ function renderReview() {
 // Flashcards (no Python needed)
 // ===========================================================================
 const fc = { deck: null, card: null, shown: false, session: 0, browse: false, iv: false };
-const CARD_TYPES = [["all", "All types"], ["recall", "Recall"], ["predict", "Predict output"]];
+const CARD_TYPES = [["all", "All types"], ["syntax", "Syntax"], ["recall", "Recall"], ["predict", "Predict output"]];
+// "syntax" = the standalone recall cards (content/cards.py), without the cards made from problem solutions.
+const cardRank = (c) => c.rank || 1e6;
 const LEVEL_RANK = { basics: 0, core: 1, advanced: 2 };
 // Deck = type x level x section. Older saves stored a single `deck` (type or section): migrate it once.
 function cardFilter() {
@@ -1045,7 +1047,7 @@ function cardFilter() {
   return { type: s.cardType, level: s.cardLevel || "all", section: s.cardSection || "" };
 }
 function cardMatches(c, f) {
-  return (f.type === "all" || c.type === f.type) && (f.level === "all" || c.level === f.level) && (!f.section || c.section === f.section);
+  return (f.type === "all" || c.type === f.type || (f.type === "syntax" && c.extra)) && (f.level === "all" || c.level === f.level) && (!f.section || c.section === f.section);
 }
 function cardQueue(f) {
   if (!f || f === "all") f = { type: "all", level: "all", section: "" };
@@ -1054,7 +1056,7 @@ function cardQueue(f) {
   const due = inDeck.filter((c) => cs[c.id] && cs[c.id].due <= t).sort((a, b) => cs[a.id].due - cs[b.id].due);
   // new cards: basics first, then core, then advanced (stable within a level)
   const fresh = inDeck.filter((c) => !cs[c.id]).map((c, i) => [c, i])
-    .sort((a, b) => (LEVEL_RANK[a[0].level] - LEVEL_RANK[b[0].level]) || a[1] - b[1]).map((x) => x[0]);
+    .sort((a, b) => (LEVEL_RANK[a[0].level] - LEVEL_RANK[b[0].level]) || (cardRank(a[0]) - cardRank(b[0])) || a[1] - b[1]).map((x) => x[0]);
   const left = Math.max(0, S().settings.cardsNewPerDay - (day().newCards || 0));
   const seen = inDeck.length - fresh.length;
   return { due, fresh: fresh.slice(0, left), freshTotal: fresh.length, total: inDeck.length, seen, cards: inDeck };
@@ -1067,7 +1069,7 @@ function cardAnswerHtml(card) {
 function cardBrowseHtml(cards) {
   if (!cards.length) return `<div class="fc empty"><div class="big">∅</div><h2>No cards</h2><p>No card matches these filters.</p></div>`;
   const groups = new Map();
-  [...cards].sort((a, b) => (a.section < b.section ? -1 : a.section > b.section ? 1 : 0) || (LEVEL_RANK[a.level] - LEVEL_RANK[b.level]))
+  [...cards].sort((a, b) => (a.section < b.section ? -1 : a.section > b.section ? 1 : 0) || (LEVEL_RANK[a.level] - LEVEL_RANK[b.level]) || (cardRank(a) - cardRank(b)))
     .forEach((c) => {
       const k = `${SEC_TITLE[c.section] || c.section} · ${LEVEL_TITLE[c.level]}`;
       if (!groups.has(k)) groups.set(k, []);

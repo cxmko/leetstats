@@ -252,6 +252,8 @@ table.md th { background: var(--panel-2); }
 .cm-s-default .cm-variable-2 { color: var(--tok-var2); } .cm-s-default .cm-operator { color: var(--tok-op); } .cm-s-default .cm-meta { color: var(--tok-meta); }
 .cm-s-default .cm-property { color: var(--text); } .cm-s-default .cm-variable { color: var(--text); } .cm-s-default .cm-atom { color: var(--tok-num); }
 .cm-s-default .cm-error { color: var(--bad); }
+/* shell mode: flags (-la, --help) and command substitution $(...) */
+.cm-s-default .cm-attribute { color: var(--tok-var2); } .cm-s-default .cm-quote { color: var(--tok-str); }
 
 /* generic page pieces */
 .page-title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }

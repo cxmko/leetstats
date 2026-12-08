@@ -230,16 +230,21 @@ hand: the build runs the snippet. Playground prompts: `content/playground.py`; e
 step's code must run without errors or warnings in the preloaded namespace.
 
 Interview deck: `content/interview.py` holds one dated interview (`INTERVIEW`:
-`key`, `title`, `when`, `days` = study days with `date`, `label`, `focus`) and
-its `CARDS` (`id` `iv-NNN`, `day` = 1-based index into `days`, `topic`,
-`front`, then `code` and/or markdown `text`). Each day unlocks that day's cards
+`key`, `title`, `when`, `days` = study days with `date`, `label`, `focus`, and
+an optional `lang`) and its `CARDS` (`id` `iv-NNN`, `day` = 1-based index into
+`days`, `topic`, `front`, then `code` and/or markdown `text`, optional `lang`).
+`when` is an ISO datetime, or a plain `YYYY-MM-DD` while the time isn't booked
+(the header then shows the date only). `lang` (`python` by default, or `shell`)
+picks the code highlighting; a card's `lang` overrides the deck's. Fronts are
+plain text (no markdown). Each day unlocks that day's cards
 and every unlocked card comes back once per calendar day ("Again" = later in
 the same session, "Got it" = done until tomorrow). Review state lives in
 `S().cards` under the `iv-` ids, so it syncs; the deck is the Flashcards
 default until two days after `when` (`#cards/interview` opens it). Card code
 is not run by the build: execute it against fixtures yourself before shipping,
-and keep lines short for phones. For a new interview, replace `INTERVIEW` and
-`CARDS` with fresh `iv-` ids (never reuse one).
+and keep code lines at 40 characters or fewer (what fits a 390 px phone). For a new interview, replace `INTERVIEW` and
+`CARDS` with fresh `iv-` ids (never reuse one). Used so far: iv-001..iv-065
+(HRT phone screen, Dec 2026), iv-066..iv-132 (HRT round 2, Linux debugging).
 
 ## Gotchas learned building this
 

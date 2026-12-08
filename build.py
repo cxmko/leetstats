@@ -400,11 +400,14 @@ def interview_data(mod):
             errs.append(f"{cid}: day must be 1..{len(days)}")
         if not c.get("front") or not (c.get("code") or c.get("text")):
             errs.append(f"{cid}: needs a front and a code or text answer")
+        if c.get("lang", meta.get("lang", "python")) not in ("python", "shell"):
+            errs.append(f"{cid}: lang must be python or shell")
     if errs:
         raise SystemExit("interview deck (content/interview.py):\n  " + "\n  ".join(errs))
     return {"key": meta["key"], "title": meta["title"], "when": meta["when"], "days": days,
             "cards": [{"id": c["id"], "day": c["day"], "topic": c.get("topic", ""), "front": c["front"],
-                       "code": textwrap.dedent(c.get("code", "")).strip("\n"), "html": md(c.get("text", ""))}
+                       "code": textwrap.dedent(c.get("code", "")).strip("\n"), "html": md(c.get("text", "")),
+                       "lang": c.get("lang", meta.get("lang", "python"))}
                       for c in cards]}
 
 

@@ -55,12 +55,14 @@ function highlight(root = document) {
     const code = pre.querySelector("code") || pre;
     const text = code.textContent;
     code.innerHTML = "";
-    CodeMirror.runMode(text, "python", code);
+    const lang = (pre.dataset.lang || "python").toLowerCase();
+    const mode = ["shell", "bash", "sh", "console"].includes(lang) ? "shell" : lang;
+    CodeMirror.runMode(text, CodeMirror.modes[mode] ? mode : "python", code);
     pre.setAttribute("data-hl", "1");
     pre.classList.add("cm-s-default");
   });
 }
-const codeBlock = (src) => `<pre class="code"><code>${esc(src)}</code></pre>`;
+const codeBlock = (src, lang) => `<pre class="code"${lang ? ` data-lang="${esc(lang)}"` : ""}><code>${esc(src)}</code></pre>`;
 
 // ===========================================================================
 // Data indexes
@@ -1286,7 +1288,10 @@ function rateCard(r) {
 // ---- Interview deck ------------------------------------------------------
 // Day d (1-based) unlocks IV.days[d-1]'s cards; every unlocked card is due once per calendar
 // day. "Again" sends a card to the back of today's session; "Got it" closes it until tomorrow.
-const ivActive = () => !!IV && now() < new Date(IV.when).getTime() + 2 * DAY;
+// `when` is an ISO datetime, or a plain YYYY-MM-DD when the time isn't known yet (local midnight).
+const ivDateOnly = () => /^\d{4}-\d{2}-\d{2}$/.test(IV.when);
+const ivWhen = () => new Date(ivDateOnly() ? IV.when + "T00:00:00" : IV.when);
+const ivActive = () => !!IV && now() < ivWhen().getTime() + 2 * DAY;
 function cardDeck() {
   if (!IV) return "library";
   return S().settings.cardDeck || (ivActive() ? "interview" : "library");
@@ -1317,7 +1322,7 @@ function ivQueue() {
   return { day: D, open, done: open.length - todo.length, todo: fresh.concat(again) };
 }
 function ivAnswerHtml(card) {
-  return `${card.code ? codeBlock(card.code) : ""}${card.html ? `<div class="note iv-note">${card.html}</div>` : ""}`;
+  return `${card.code ? codeBlock(card.code, card.lang) : ""}${card.html ? `<div class="note iv-note">${card.html}</div>` : ""}`;
 }
 function ivBrowseHtml(D) {
   const cs = S().cards, t0 = startOfDay();
@@ -1332,7 +1337,7 @@ function ivBrowseHtml(D) {
 }
 function renderInterview() {
   const el = $("#view-cards"), q = ivQueue(), cs = S().cards, t0 = startOfDay();
-  const info = IV.days[q.day - 1], when = new Date(IV.when);
+  const info = IV.days[q.day - 1], when = ivWhen();
   const perDay = IV.days.map((_, i) => IV.cards.filter((c) => c.day === i + 1).length);
   const card = fc.browse ? null : q.todo[0] || null;
   fc.card = card; fc.shown = false; fc.iv = true;
@@ -1359,7 +1364,8 @@ function renderInterview() {
         <button class="good" data-ivrate="good">Got it <kbd>2</kbd><small>back tomorrow</small></button>
       </div></div>`;
   }
-  const whenTxt = when.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const whenTxt = when.toLocaleString(undefined, ivDateOnly() ? { weekday: "short", day: "numeric", month: "short" }
+    : { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   el.innerHTML = `<div class="fc-wrap">
     <div class="page-title"><h1>Flashcards</h1><span class="muted">${esc(IV.title)} · ${esc(whenTxt)} · ${countdown}</span></div>
     ${deckToggle("interview")}

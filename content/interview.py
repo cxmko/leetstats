@@ -7,291 +7,338 @@ done for that calendar day. Review state lives in the normal card store
 (`S().cards[id]`), so it syncs like the other cards.
 
 Fields
-  INTERVIEW["days"]: one entry per study day, in order; day 1 = days[0].
-  card: id ("iv-NNN", permanent), day (1-based index into days), topic,
-        front (the question), code (optional, shown as code) and/or
-        text (optional markdown). At least one of code/text.
-Keep code lines short (<= ~50 chars) so the cards read well on a phone.
+  INTERVIEW: key, title, when (ISO datetime, or a plain YYYY-MM-DD date when the time
+        isn't known), days (one entry per study day, in order; day 1 = days[0]),
+        lang (default code language of the cards: "python" or "shell").
+  card: id ("iv-NNN", permanent, never reused), day (1-based index into days), topic,
+        front (the question), code (optional, shown as code) and/or text (optional
+        markdown), lang (optional, overrides INTERVIEW["lang"]). At least one of code/text.
+Keep code lines at 40 characters or fewer: that is what fits a 390 px phone without scrolling.
+
+History: iv-001..iv-065 were the HRT phone-screen deck (Dec 3-7, 2026).
 """
 
 INTERVIEW = dict(
-    key="hrt-2026-12",
-    title="HRT phone screen",
-    when="2026-12-07T16:00:00+01:00",     # Mon 7 Dec, 10:00 New York = 16:00 Paris
+    key="hrt-r2-2026-12",
+    title="HRT round 2: Linux debugging",
+    when="2026-12-11",     # Fri 11 Dec; the time is set when the slot is booked
+    lang="shell",
     days=[
-        dict(date="2026-12-03", label="Thu 3", focus="Simulation, part 1"),
-        dict(date="2026-12-04", label="Fri 4", focus="pandas core"),
-        dict(date="2026-12-05", label="Sat 5", focus="Simulation 2, dates, returns, Python"),
-        dict(date="2026-12-06", label="Sun 6", focus="Traps and how you present"),
-        dict(date="2026-12-07", label="Mon 7", focus="Interview day"),
+        dict(date="2026-12-08", label="Tue 8", focus="ssh and moving around"),
+        dict(date="2026-12-09", label="Wed 9", focus="Inspecting data in the shell"),
+        dict(date="2026-12-10", label="Thu 10", focus="Scripts, cron and debugging"),
+        dict(date="2026-12-11", label="Fri 11", focus="Interview day"),
     ],
 )
 
 CARDS = [
-    # ---------------------------------------------------------------- day 1
-    dict(id="iv-001", day=1, topic="simulation",
-         front="Create a random generator with seed 0 (the current NumPy way).",
-         code="rng = np.random.default_rng(0)",
-         text="Not `np.random.seed`: the generator object is the current API and keeps runs reproducible."),
-    dict(id="iv-002", day=1, topic="simulation",
-         front="Simulate n_sims samples of n standard normal readings, one sample per row.",
-         code="x = rng.standard_normal((n_sims, n))",
-         text="Shape (n_sims, n): rows are simulations, columns are readings."),
-    dict(id="iv-003", day=1, topic="simulation",
-         front="A (n_sims, n) array that is True with probability p, independently in every cell.",
-         code="mask = rng.random((n_sims, n)) < p"),
-    dict(id="iv-004", day=1, topic="simulation",
-         front="Readings equal to mu exactly where mask is True, mu + standard normal noise elsewhere.",
-         code="noise = rng.standard_normal((n_sims, n))\nx = np.where(mask, mu, mu + noise)"),
-    dict(id="iv-005", day=1, topic="simulation",
-         front="One sample mean and one sample median per simulation (per row of x).",
-         code="means = x.mean(axis=1)\nmeds = np.median(x, axis=1)"),
-    dict(id="iv-006", day=1, topic="numpy",
-         front="x has shape (1000, 80). What does axis=1 mean, and what is the shape of x.mean(axis=1)?",
-         code="x.mean(axis=1).shape   # (1000,)\nx.mean(axis=0).shape   # (80,)",
-         text="axis=1 collapses the columns: one value per row. axis=0 collapses the rows: one value per column."),
-    dict(id="iv-007", day=1, topic="simulation",
-         front="From simulated estimates est, estimate P(|est − mu| > eps).",
-         code="(np.abs(est - mu) > eps).mean()",
-         text="The mean of a boolean array is the share of True values, so it is a probability."),
-    dict(id="iv-008", day=1, topic="simulation",
-         front="Mean absolute error of the simulated estimates est.",
-         code="np.abs(est - mu).mean()"),
-    dict(id="iv-009", day=1, topic="simulation",
-         front="B bootstrap means of a 1-D array x, in one vectorised line.",
-         code="rng.choice(x, size=(B, len(x)), replace=True).mean(axis=1)",
-         text="Each row is one resample, the same size as x, drawn with replacement."),
-    dict(id="iv-010", day=1, topic="numpy",
-         front="Signal: 1 where z > t, −1 where z < −t, 0 otherwise.",
-         code="np.select([z > t, z < -t], [1, -1], default=0)",
-         text="Two outcomes: `np.where(cond, a, b)`. More than two: `np.select`."),
-    dict(id="iv-011", day=1, topic="numpy",
-         front="Indices of the k largest scores, largest first.",
-         code='np.argsort(-scores, kind="stable")[:k]',
-         text="`argsort` sorts ascending, so negate. `kind='stable'` keeps ties in their original order."),
-    dict(id="iv-012", day=1, topic="stats",
-         front="Readings are mu exactly with probability p, otherwise mu + N(0, 1). Mean or median: which wins, and why?",
-         text="The **median**. With a point mass at mu it usually lands exactly on mu (about 90% of the time at n = 80, p = 0.2), "
-              "so its error is far smaller. Both are unbiased (the distribution is symmetric), so that doesn't decide. "
-              "With p = 0 (pure normal) the mean wins: the median's variance is about π/2 times larger."),
-    dict(id="iv-013", day=1, topic="stats",
-         front="Monte Carlo standard error of a probability p_hat estimated from N simulations. And of a mean?",
-         code="np.sqrt(p_hat * (1 - p_hat) / N)\nest.std(ddof=1) / np.sqrt(N)",
-         text="Give it with the answer, e.g. \"0.32 ± 0.005\". It shows you know the result is itself noisy."),
-    dict(id="iv-014", day=1, topic="interview",
-         front="Before running a big simulation, what do you do?",
-         text="Fix the seed, run a small number of simulations first, print `x.shape` and a few values, "
-              "then scale up and report the Monte Carlo error."),
-    dict(id="iv-015", day=1, topic="interview",
-         front="The question appears. What do you say in the first 2 minutes?",
-         text="1. Restate the task and the exact output (type, shape).\n"
-              "2. Ask about edge cases: missing values, ties, empty input, sizes.\n"
-              "3. Say your plan in words. Then type."),
-    dict(id="iv-016", day=1, topic="interview",
-         front="You can't remember the syntax. What now?",
-         text="Say what you want in words, write the simplest version that works (a loop is fine), run it, "
-              "then vectorise if there's time. A working loop shows you understand; a broken one-liner shows nothing."),
+    # ------------------------------------------------------------ day 1: ssh and moving around
+    dict(id="iv-066", day=1, topic="ssh",
+         front="Connect to 34.12.8.9 as user cameron.",
+         code=r"ssh cameron@34.12.8.9",
+         text="First time: answer `yes` to the fingerprint question. The password stays invisible while you "
+              "type: normal."),
+    dict(id="iv-067", day=1, topic="ssh",
+         front="Same host, but on port 2222 and with the key file hrt_key.",
+         code="ssh -p 2222 -i ~/.ssh/hrt_key \\\n    cameron@34.12.8.9",
+         text="A `\\` at the end of a line continues the command on the next one. Key rejected as "
+              "'unprotected' or 'bad permissions'? `chmod 600 ~/.ssh/hrt_key`."),
+    dict(id="iv-068", day=1, topic="shell",
+         front="Leave the server; stop a running command; clear what you typed on the line.",
+         code=r"exit        # or Ctrl+D",
+         text="**Ctrl+C** stops the running command. **Ctrl+U** clears the line. **q** quits `less`/`man`."),
+    dict(id="iv-069", day=1, topic="navigation",
+         front="Where am I, and what's here, hidden files included, newest first?",
+         code="pwd\nls -la\nls -lt"),
+    dict(id="iv-070", day=1, topic="navigation",
+         front="Go to your home folder, back to the previous folder, and up one level.",
+         code="cd ~\ncd -\ncd .."),
+    dict(id="iv-071", day=1, topic="navigation",
+         front="Absolute vs relative path. What do ~, . and .. mean?",
+         text="Absolute starts at `/` (`/home/alice/eod/run.sh`); relative starts where you are "
+              "(`bin/run.sh`). `~` = your home, `.` = here, `..` = the parent folder. Scripts run by cron "
+              "should not rely on relative paths."),
+    dict(id="iv-072", day=1, topic="reading files",
+         front="Read a long log page by page, jump to 'ERROR', then quit.",
+         code="less app.log",
+         text="Inside less: `/ERROR` then `n` for the next match, `G` end, `g` start, `q` quit. "
+              "`less -S` stops long lines from wrapping (good for CSVs)."),
+    dict(id="iv-073", day=1, topic="reading files",
+         front="First 20 lines; last 50 lines; follow a log as it grows.",
+         code="head -n 20 f.csv\ntail -n 50 app.log\ntail -f app.log    # Ctrl+C to stop"),
+    dict(id="iv-074", day=1, topic="finding files",
+         front="Find every .py file below the current folder.",
+         code=r'find . -name "*.py"',
+         text="Searching from `/`? Add `2>/dev/null` to hide the 'Permission denied' noise."),
+    dict(id="iv-075", day=1, topic="finding files",
+         front="Files changed in the last hour; files bigger than 1 MB; the size of each folder here.",
+         code="find . -mmin -60\nfind . -size +1M\ndu -sh *"),
+    dict(id="iv-076", day=1, topic="searching",
+         front="Every line containing 'price' in all files below here, with file names and line numbers.",
+         code=r'grep -rn "price" .'),
+    dict(id="iv-077", day=1, topic="searching",
+         front="grep flags: ignore case, invert, count, file names only, whole word, 3 lines of context.",
+         code="grep -i    # ignore case\ngrep -v    # lines NOT matching\ngrep -c    # count matching lines\n"
+              "grep -l    # file names only\ngrep -w    # whole word\ngrep -C3   # 3 lines around each match"),
+    dict(id="iv-078", day=1, topic="help",
+         front="Find sort's flag for numeric order without leaving the terminal.",
+         code="man sort        # then /numeric, n, q\nsort --help | grep -i numeric",
+         text="The internet is allowed in the interview too: explainshell.com explains a whole command line."),
+    dict(id="iv-079", day=1, topic="shell",
+         front="Reuse an earlier command; search your history; complete a long file name.",
+         text="**Up arrow** for the previous commands; **Ctrl+R** then type part of it; **Tab** completes "
+              "names (Tab twice lists the options); `history | tail -20`."),
+    dict(id="iv-080", day=1, topic="permissions",
+         front="Read -rwxr-x--- , then make run.sh executable.",
+         code="ls -l run.sh\nchmod +x run.sh",
+         text="Owner `rwx`, group `r-x`, others nothing. 'Permission denied' when running a script = "
+              "no execute bit (or run it as `bash run.sh`)."),
+    dict(id="iv-081", day=1, topic="terminal",
+         front="Copy and paste in Windows Terminal; make the text bigger for screen sharing.",
+         text="**Ctrl+Shift+C** / **Ctrl+Shift+V** (or right-click to paste). **Ctrl+=** bigger, "
+              "**Ctrl+-** smaller. In PuTTY: selecting copies, right-click pastes."),
 
-    # ---------------------------------------------------------------- day 2
-    dict(id="iv-017", day=2, topic="pandas",
-         front="Orders from region 'North' with revenue > 500, keeping only order_id and revenue.",
-         code='mask = ((orders["region"] == "North")\n'
-              '        & (orders["revenue"] > 500))\n'
-              'orders.loc[mask, ["order_id", "revenue"]]',
-         text="Use `&` and `|`, never `and`/`or`, and put each condition in parentheses: `&` binds tighter than `==`."),
-    dict(id="iv-018", day=2, topic="pandas",
-         front="Keep the orders whose category is in a list cats.",
-         code='orders[orders["category"].isin(cats)]'),
-    dict(id="iv-019", day=2, topic="pandas",
-         front="Per region: number of orders, total revenue and mean quantity, as named columns.",
-         code='orders.groupby("region").agg(\n'
-              '    n_orders=("order_id", "count"),\n'
-              '    revenue=("revenue", "sum"),\n'
-              '    avg_qty=("quantity", "mean"),\n'
-              ')'),
-    dict(id="iv-020", day=2, topic="pandas",
-         front="After a groupby: agg vs transform. What comes out of each?",
-         text="`agg`: one row per group (a summary table).\n\n"
-              "`transform`: same length as the original table; each row gets its group's value, so you can compare a row with its group."),
-    dict(id="iv-021", day=2, topic="pandas",
-         front="Each order's share of its region's total revenue.",
-         code='tot = orders.groupby("region")["revenue"].transform("sum")\n'
-              'orders["revenue"] / tot'),
-    dict(id="iv-022", day=2, topic="pandas",
-         front="Revenue per (customer_id, region), keeping the keys as normal columns.",
-         code='orders.groupby(["customer_id", "region"],\n'
-              '               as_index=False)["revenue"].sum()',
-         text="Or a normal groupby followed by `.reset_index()`."),
-    dict(id="iv-023", day=2, topic="pandas",
-         front="Add each customer's segment to orders. The key is cust_id in orders and customer_id in customers.",
-         code='orders.merge(customers[["customer_id", "segment"]],\n'
-              '             left_on="cust_id",\n'
-              '             right_on="customer_id", how="left")'),
-    dict(id="iv-024", day=2, topic="pandas",
-         front="Make a left join fail loudly if the right table has duplicate keys.",
-         code='left.merge(right, on="key", how="left",\n'
-              '           validate="many_to_one")',
-         text="Duplicate keys on the right multiply rows silently. Also compare `len` before and after a merge."),
-    dict(id="iv-025", day=2, topic="pandas",
-         front="Share of each category among orders, in percent, rounded to 1 decimal.",
-         code='orders["category"].value_counts(normalize=True)\\\n'
-              '    .mul(100).round(1)'),
-    dict(id="iv-026", day=2, topic="pandas",
-         front="Sort orders by region ascending, then revenue descending.",
-         code='orders.sort_values(["region", "revenue"],\n'
-              '                   ascending=[True, False])'),
-    dict(id="iv-027", day=2, topic="pandas",
-         front="In a groupby, count() vs size(): what's the difference?",
-         code='g = orders.groupby("region")\ng["revenue"].count()   # non-missing values\ng.size()               # rows, NaN included'),
-    dict(id="iv-028", day=2, topic="pandas",
-         front="First look at an unknown DataFrame df: four calls.",
-         code="df.shape\ndf.head()\ndf.dtypes\ndf.isna().sum()",
-         text="Say what you see out loud. It catches numbers stored as text early, and interviewers like it."),
-    dict(id="iv-029", day=2, topic="pandas",
-         front="Number of distinct customers per region.",
-         code='orders.groupby("region")["customer_id"].nunique()'),
-    dict(id="iv-030", day=2, topic="pandas",
-         front="A new column unit_price = revenue / quantity, without modifying orders in place.",
-         code='orders.assign(\n    unit_price=orders["revenue"] / orders["quantity"])'),
+    # ------------------------------------------------------------ day 2: inspecting data in the shell
+    dict(id="iv-082", day=2, topic="counting",
+         front="Count the lines of a CSV, and its data rows (no header).",
+         code="wc -l f.csv\ntail -n +2 f.csv | wc -l",
+         text="`wc -l` counts newline characters: a last line without one isn't counted."),
+    dict(id="iv-083", day=2, topic="csv",
+         front="Show the CSV header as a numbered list of columns.",
+         code=r"head -1 f.csv | tr ',' '\n' | cat -n"),
+    dict(id="iv-084", day=2, topic="csv",
+         front="Only column 3 of a CSV.",
+         code="cut -d, -f3 f.csv",
+         text="Fields count from 1."),
+    dict(id="iv-085", day=2, topic="counting",
+         front="How often does each value of column 3 occur, most frequent first?",
+         code="cut -d, -f3 f.csv |\n  sort | uniq -c | sort -rn",
+         text="A `|` at the end of a line lets the pipe continue on the next one."),
+    dict(id="iv-086", day=2, topic="counting",
+         front="Why does uniq need sort before it?",
+         text="`uniq` only merges **adjacent** identical lines. Unsorted input gives repeated counts. "
+              "`sort -u` = sorted unique lines in one step."),
+    dict(id="iv-087", day=2, topic="sorting",
+         front="Sort a CSV by column 5 as numbers, largest first.",
+         code="sort -t, -k5,5 -nr f.csv",
+         text="Without `-n` it's text order ('97' after '168'). `-k5,5` = the key starts AND ends at "
+              "field 5; `-k5` would run to the end of the line. The header gets sorted in too: "
+              "`tail -n +2` first."),
+    dict(id="iv-088", day=2, topic="awk",
+         front="Rows whose column 3 is MSFT.",
+         code=r"""awk -F, '$3 == "MSFT"' f.csv"""),
+    dict(id="iv-089", day=2, topic="awk",
+         front="Sum column 6, skipping the header.",
+         code="awk -F, 'NR > 1 {s += $6}\n         END {print s}' f.csv",
+         text="Decimals: `printf \"%.2f\\n\", s` in the END block. Plain `print` keeps 6 significant "
+              "digits, so 1234567.89 prints as 1.23457e+06."),
+    dict(id="iv-090", day=2, topic="awk",
+         front="Sum column 6 for each value of column 3.",
+         code="awk -F, 'NR > 1 {v[$3] += $6}\n  END {for (k in v) print k, v[k]}' \\\n  f.csv | sort"),
+    dict(id="iv-091", day=2, topic="awk",
+         front="Use the shell variable $T inside an awk filter.",
+         code=r"""awk -F, -v t="$T" '$3 == t' f.csv""",
+         text="awk can't see shell variables: pass them with `-v name=value`."),
+    dict(id="iv-092", day=2, topic="csv",
+         front="Merge several CSVs into one, without any of their header lines.",
+         code="awk 'FNR > 1' data/*.csv > all.csv",
+         text="`FNR` restarts at 1 in each file; `NR` counts across all files. "
+              "`cat data/*.csv` would keep every header. Keep just one: "
+              "`awk 'NR == 1 || FNR > 1' data/*.csv`."),
+    dict(id="iv-093", day=2, topic="awk",
+         front="Rows whose 5th field is empty; how many fields each line has.",
+         code="""awk -F, '$5 == ""' f.csv\nawk -F, '{print NF}' f.csv |\n  sort | uniq -c"""),
+    dict(id="iv-094", day=2, topic="counting",
+         front="Values of column 1 that appear more than once.",
+         code="cut -d, -f1 f.csv | sort | uniq -d"),
+    dict(id="iv-095", day=2, topic="searching",
+         front="grep AA also matches AAPL and AAL. Match the ticker exactly.",
+         code="""grep -w AA f.csv\nawk -F, '$3 == "AA"' f.csv""",
+         text="Comparing the exact field (awk) is the robust version."),
+    dict(id="iv-130", day=2, topic="cleaning keys",
+         front="Some tickers have a trailing space ('MSFT ') or the wrong case ('msft'). Spot them, then normalise.",
+         code="cut -d, -f3 f.csv | sort | uniq -c |\n  cat -A\n"
+              "awk -F, -v OFS=, 'NR > 1 {\n"
+              "  gsub(/ +$/, \"\", $3); $3 = toupper($3)\n"
+              "} 1' f.csv",
+         text="`cat -A` marks each line end with `$`, so `MSFT $` shows the space. `-v OFS=,` keeps the "
+              "commas when awk rebuilds the line; the final `1` prints every line. pandas: "
+              "`s.str.strip().str.upper()`."),
+    dict(id="iv-096", day=2, topic="line endings",
+         front="Spot Windows (CRLF) line endings, then remove them.",
+         code=r"""cat -A f.csv | head -3  # ^M$ = CRLF
+grep -c $'\r' f.csv
+tr -d '\r' < f.csv > clean.csv""",
+         text="Symptoms: `$'\\r': command not found` in scripts, or the last field never matching. "
+              "In place: `sed -i 's/\\r$//' f`."),
+    dict(id="iv-129", day=2, topic="encoding",
+         front="The first column name never matches, or Python raises UnicodeDecodeError. Check the encoding.",
+         code="file f.csv             # BOM? ISO-8859?\n"
+              "head -1 f.csv | cat -A # M-oM-;M-? = BOM\n"
+              "iconv -f latin1 -t utf-8 f.csv > f8.csv",
+         text="A BOM is 3 invisible bytes glued to the first header name. pandas: "
+              "`encoding=\"utf-8-sig\"` drops it, `encoding=\"latin-1\"` reads old Windows exports."),
+    dict(id="iv-097", day=2, topic="comparing",
+         front="Compare two files; then the lines that are only in the first.",
+         code="diff a.csv b.csv\ncomm -23 <(sort a.csv) <(sort b.csv)",
+         text="`comm` needs sorted inputs: `-23` hides lines only in b and lines in both."),
+    dict(id="iv-098", day=2, topic="sed",
+         front="Print lines 10 to 20; replace a word everywhere in a file.",
+         code="sed -n '10,20p' f\nsed -i.bak 's/old/new/g' f",
+         text="`-i.bak` edits in place and keeps a backup `f.bak`."),
+    dict(id="iv-099", day=2, topic="compressed",
+         front="Look inside a .gz file without unpacking it.",
+         code="zcat trades.csv.gz | head\nzgrep ERROR app.log.gz"),
+    dict(id="iv-100", day=2, topic="csv",
+         front="""Why does cut -d, break on this line: 7,"NYSE Arca, Inc.",101.5""",
+         text="cut, awk and sort split on **every** comma, even inside quotes, so the columns shift. "
+              "For quoted CSVs use Python (`csv` module, pandas)."),
+    dict(id="iv-128", day=2, topic="awk",
+         front="Add each trade's sector (sec.csv: ticker,sector) with awk.",
+         code="awk -F, 'NR == FNR {s[$1] = $2; next}\n"
+              "         {print $0 \",\" s[$3]}' \\\n"
+              "  sec.csv trades.csv",
+         text="`NR == FNR` is only true while awk reads the FIRST file: store the lookup, `next` skips "
+              "to the next line. A key that's missing (or differs by a space or case) gives an empty "
+              "field, silently."),
 
-    # ---------------------------------------------------------------- day 3
-    dict(id="iv-031", day=3, topic="stats",
-         front="Unbiased sample variance of each row of x. What are NumPy's and pandas' defaults?",
-         code="x.var(axis=1, ddof=1)",
-         text="NumPy's default is `ddof=0` (divide by n); pandas' default is `ddof=1` (divide by n − 1). Say which one you use."),
-    dict(id="iv-032", day=3, topic="stats",
-         front="Bias, variance and MSE of simulated estimates est of a true value theta.",
-         code="bias = est.mean() - theta\nvar = est.var()\nmse = ((est - theta) ** 2).mean()",
-         text="MSE = bias² + variance. For normal data the `ddof=0` variance is biased but has the lower MSE."),
-    dict(id="iv-033", day=3, topic="stats",
-         front="95% normal-approximation interval for the mean of each row of x (n columns).",
-         code="m = x.mean(axis=1)\nse = x.std(axis=1, ddof=1) / np.sqrt(n)\nlo, hi = m - 1.96 * se, m + 1.96 * se"),
-    dict(id="iv-034", day=3, topic="stats",
-         front="Share of the simulated intervals [lo, hi] that contain the true mean mu.",
-         code="((lo <= mu) & (mu <= hi)).mean()",
-         text="With skewed data (e.g. exponential) and small n the interval covers less than 95%, and its misses are lopsided."),
-    dict(id="iv-035", day=3, topic="numpy",
-         front="Running total along each row of a matrix x.",
-         code="x.cumsum(axis=1)"),
-    dict(id="iv-036", day=3, topic="numpy",
-         front="In each row of a boolean matrix b, the index of the first True.",
-         code="b.argmax(axis=1)",
-         text="`argmax` returns the first maximum. Trap: a row with no True also returns 0, so check `b.any(axis=1)`."),
-    dict(id="iv-037", day=3, topic="simulation",
-         front="Draw Uniform(0, 1) numbers until the sum passes 1. E[number of draws]? Check it by simulation.",
-         code="cs = rng.random((n_sims, 20)).cumsum(axis=1)\n((cs > 1).argmax(axis=1) + 1).mean()",
-         text="e ≈ 2.718. With 20 columns every run crosses 1. For a larger threshold t, use more columns."),
-    dict(id="iv-038", day=3, topic="numpy",
-         front="Divide each row of X by its row total.",
-         code="X / X.sum(axis=1, keepdims=True)",
-         text="`keepdims` keeps shape (n, 1), which stretches across the columns. Shape (n,) would line up with the columns instead: wrong, or an error."),
-    dict(id="iv-039", day=3, topic="numpy",
-         front="The broadcasting rule in one sentence.",
-         text="Compare shapes from the right: each pair of sizes must be equal or one of them 1, and size-1 dimensions are stretched. "
-              "(n, k) with (k,) works; (n, k) with (n,) doesn't, so use (n, 1)."),
-    dict(id="iv-040", day=3, topic="pandas",
-         front="Total revenue per region and month, from a datetime column order_date.",
-         code='o = orders.assign(\n    month=orders["order_date"].dt.to_period("M"))\n'
-              'o.groupby(["region", "month"])["revenue"].sum()',
-         text="For a 'YYYY-MM' string instead: `.dt.strftime('%Y-%m')`."),
-    dict(id="iv-041", day=3, topic="pandas",
-         front="Monthly totals of a Series s indexed by date.",
-         code='s.resample("ME").sum()',
-         text="`'ME'` = month end since pandas 2.2. Older pandas: `'M'`. Check `pd.__version__` in CoderPad."),
-    dict(id="iv-042", day=3, topic="pandas",
-         front="Daily returns per ticker in a long table (date, ticker, close).",
-         code='prices = prices.sort_values(["ticker", "date"])\n'
-              'prices.groupby("ticker")["close"].pct_change()',
-         text="Without the groupby, each ticker's first return is computed from the previous ticker's last price."),
-    dict(id="iv-043", day=3, topic="quant",
-         front="Simple and log returns of a price Series close.",
-         code="close.pct_change()\nnp.log(close).diff()",
-         text="Log returns add up over time; simple returns add up across the assets of a portfolio."),
-    dict(id="iv-044", day=3, topic="pandas",
-         front="Long table (date, ticker, close) to one column per ticker.",
-         code='prices.pivot(index="date", columns="ticker",\n             values="close")',
-         text="`pivot` fails on duplicate (date, ticker) pairs; `pivot_table(..., aggfunc='last')` aggregates them."),
-    dict(id="iv-045", day=3, topic="quant",
-         front="20-day rolling volatility, annualised, from daily returns ret.",
-         code="ret.rolling(20).std() * np.sqrt(252)"),
-    dict(id="iv-046", day=3, topic="stats",
-         front="Conversion rate per device from daily rows (device, visits, conversions). What's the trap?",
-         code='g = daily.groupby("device")[["conversions", "visits"]].sum()\n'
-              'g["conversions"] / g["visits"]',
-         text="Ratio of sums, not the mean of daily ratios: averaging ratios gives a quiet day as much weight as a busy one."),
-    dict(id="iv-047", day=3, topic="python",
-         front="Total quantity per ticker from a list of (ticker, qty) pairs, without pandas.",
-         code="from collections import defaultdict\ntot = defaultdict(int)\nfor t, q in trades:\n    tot[t] += q"),
-    dict(id="iv-048", day=3, topic="python",
-         front="Sort a dict's items by value descending, ties by key ascending, and keep the top k.",
-         code="sorted(tot.items(), key=lambda kv: (-kv[1], kv[0]))[:k]"),
-    dict(id="iv-049", day=3, topic="python",
-         front="The 3 most common items of a list xs, without pandas.",
-         code="from collections import Counter\nCounter(xs).most_common(3)"),
+    # ------------------------------------------------------------ day 3: scripts, cron, debugging
+    dict(id="iv-101", day=3, topic="redirects",
+         front="The difference between |, > and >>.",
+         code="cmd | grep x     # feed the next command\ncmd > out.txt    # write (overwrite)\ncmd >> out.txt   # append",
+         text="A `>>` in a daily job means every rerun adds another copy."),
+    dict(id="iv-102", day=3, topic="redirects",
+         front="Errors to their own file; everything to one log; hide errors.",
+         code="cmd > out.txt 2> err.txt\ncmd > all.log 2>&1\ncmd 2>/dev/null",
+         text="stdout = 1, stderr = 2. `2>&1` must come after the `>`."),
+    dict(id="iv-103", day=3, topic="scripts",
+         front="Did the last command succeed?",
+         code="echo $?    # 0 = success, else failure",
+         text="After a pipe, `$?` is the LAST command's status only: `echo \"${PIPESTATUS[@]}\"` "
+              "shows each one."),
+    dict(id="iv-104", day=3, topic="scripts",
+         front="Make a bash script stop at the first error.",
+         code="set -euo pipefail",
+         text="`-e` stop on a failing command; `-u` an unset variable is an error; `pipefail` a pipe "
+              "fails if any part fails. Without it a script crashes halfway and still prints 'Done'."),
+    dict(id="iv-105", day=3, topic="scripts",
+         front="Watch every line of a script as it runs.",
+         code="bash -x run.sh 20261203",
+         text="Or `set -x` / `set +x` around one section inside the script."),
+    dict(id="iv-106", day=3, topic="scripts",
+         front="Set DATE, use it safely, and build a file name from it.",
+         code='DATE=20261203    # no spaces around =\necho "$DATE"\nOUT="out/report_${DATE}.txt"',
+         text="Always double-quote variables: an unquoted name containing a space becomes two words."),
+    dict(id="iv-107", day=3, topic="scripts",
+         front="First 4 characters of DATE; a default when $1 is empty; today's date as YYYYMMDD.",
+         code='${DATE:0:4}\n${1:-20261203}\n$(date +%Y%m%d)'),
+    dict(id="iv-131", day=3, topic="dates",
+         front="The day before 20261207 and its weekday. Why can a Monday run break?",
+         code='date -d "20261207 -1 day" +%Y%m%d\ndate -d 20261206 +%A    # Sunday',
+         text="The first prints 20261206, a Sunday. 'Yesterday' on a Monday has no market data, so an "
+              "empty or stale file. The previous business day is Friday (and holidays exist too)."),
+    dict(id="iv-108", day=3, topic="scripts",
+         front="Loop over the CSV files and print each one's number of data rows.",
+         code='for f in data/*.csv; do\n    echo "$f $(tail -n +2 "$f" | wc -l)"\ndone',
+         text="Never `for f in $(ls)`: names with spaces break apart."),
+    dict(id="iv-109", day=3, topic="scripts",
+         front="Running a script vs sourcing it: what's the difference?",
+         text="`./run.sh` starts a new process (needs `chmod +x` and a `#!/bin/bash` first line); its "
+              "variables vanish when it ends. `source env.sh` runs the file in **your** shell, so its "
+              "exports stay."),
+    dict(id="iv-110", day=3, topic="environment",
+         front="See a variable, export one, list the matching ones, and find which python3 runs.",
+         code='echo "$DATA_DIR"\nexport DATA_DIR=/srv/data\nenv | grep DATA\nwhich python3'),
+    dict(id="iv-111", day=3, topic="cron",
+         front="Read: 15 22 * * 1-5 /home/u/job.sh >> /home/u/job.log 2>&1",
+         text="At **22:15, Monday to Friday**, run job.sh and append all its output to job.log. Fields: "
+              "minute, hour, day of month, month, day of week. `crontab -l` lists a user's jobs."),
+    dict(id="iv-112", day=3, topic="cron",
+         front="A job works by hand but fails under cron. The usual reasons?",
+         text="Cron has almost no environment (nothing from your .bashrc), `PATH=/usr/bin:/bin`, starts "
+              "in `$HOME` so relative paths break, and output is lost unless redirected. Fix in the "
+              "script: `cd \"$(dirname \"$0\")\"`, absolute paths, set the variables it needs."),
+    dict(id="iv-113", day=3, topic="symlinks",
+         front="Where does data/latest point? Repoint it to 2026-12-04.",
+         code="ls -l data/\nreadlink -f data/latest\nln -sfn 2026-12-04 data/latest",
+         text="Plain `ln -s` onto an existing link to a folder creates the new link **inside** that "
+              "folder, with no error. `-f` replaces, `-n` doesn't follow the old link."),
+    dict(id="iv-114", day=3, topic="symlinks",
+         front="Hard link vs symbolic link?",
+         text="Symlink: a small file holding a **path** (breaks if the target moves, can point to folders "
+              "and across disks). Hard link: another **name for the same data** (same inode, files only, "
+              "same filesystem); the data lives until the last name is deleted."),
+    dict(id="iv-115", day=3, topic="git",
+         front="'It worked yesterday.' What changed in the repo?",
+         code="git log --oneline -5\ngit show HASH --stat\ngit log -p -- bin/run.sh\ngit diff",
+         text="Read the history before the code: the bug is often in the most recent commit. "
+              "`git blame f` shows who changed each line, and when."),
+    dict(id="iv-116", day=3, topic="processes",
+         front="Find and stop a stuck Python process; check free disk space.",
+         code="ps aux | grep python\nkill 12345\ndf -h\ndu -sh *"),
+    dict(id="iv-117", day=3, topic="editing",
+         front="Edit a file on the server, safely.",
+         code="cp run.sh run.sh.bak\nnano run.sh  # Ctrl+O save, Ctrl+X quit\nvim run.sh   # i, Esc, :wq or :q!\ndiff run.sh.bak run.sh",
+         text="vim survival: `i` to type, **Esc**, `:wq` save and quit, `:q!` quit without saving, "
+              "`/word` search, `u` undo."),
+    dict(id="iv-118", day=3, topic="python",
+         front="Debug a Python step of the pipeline on the server.",
+         code="python3 -i step.py in.csv\npython3 -m pdb step.py in.csv",
+         text="`-i` runs it, then leaves you at a Python prompt with its variables. Read a traceback "
+              "from the **bottom**: the error, then where. Then trace the bad value "
+              "upstream. `breakpoint()` pauses inside the code; pdb: `n`, `s`, `c`, `p x`, `q`."),
+    dict(id="iv-132", day=3, topic="python", lang="python",
+         front="The total is too small and there's no error. Why?",
+         code='for row in rows:\n    try:\n        total += float(row["amount"])\n    except ValueError:\n        continue',
+         text="Rows that don't parse ('n/a', '', '1,200.50') are skipped silently. Count or print what "
+              "gets skipped, then fix the parsing: a pipeline should fail loudly, not drop data."),
+    dict(id="iv-119", day=3, topic="pandas", lang="python",
+         front="pandas: three checks that catch most data bugs.",
+         code='len(df), df.isna().sum()\ndf.merge(ref, on="k",\n         validate="many_to_one")\ndf.groupby("k", dropna=False).size()',
+         text="Row counts before and after every merge; NaN counts; and remember `groupby` drops NaN keys."),
+    dict(id="iv-120", day=3, topic="time zones", lang="python",
+         front="UTC timestamps to the New York trading date (pandas).",
+         code='tz = "America/New_York"\nutc = ts.dt.tz_localize("UTC")\nny = utc.dt.tz_convert(tz)\nny.dt.date',
+         text="Fills after 19:00 New York are already the next day in UTC (winter): `.dt.date` on UTC "
+              "puts them on the wrong day."),
+    dict(id="iv-121", day=3, topic="method",
+         front="The debugging method, in 6 steps.",
+         text="1. **Clarify**: symptom, since when, how it runs, what correct looks like.\n"
+              "2. **Reproduce** it the way ops runs it.\n"
+              "3. **Map** the steps and the files between them.\n"
+              "4. **Bisect**: check data between steps (`wc -l`, `head`) to find the FIRST wrong one.\n"
+              "5. **Hypothesis + tiny test**, then fix: backup, one change at a time.\n"
+              "6. **Verify**: rerun end to end, compare with the expectation, run it twice."),
 
-    # ---------------------------------------------------------------- day 4
-    dict(id="iv-050", day=4, topic="pandas",
-         front="Set column b to 0 where a < 0 (pandas 3, copy-on-write).",
-         code='df.loc[df["a"] < 0, "b"] = 0',
-         text="`df[df['a'] < 0]['b'] = 0` (chained assignment) changes nothing in pandas 3."),
-    dict(id="iv-051", day=4, topic="pandas",
-         front="Keep the latest row per employee_id, by the updated timestamp.",
-         code='raw.sort_values("updated")\\\n   .drop_duplicates("employee_id", keep="last")'),
-    dict(id="iv-052", day=4, topic="pandas",
-         front="Fill missing salaries with the median salary of the employee's department.",
-         code='med = hr.groupby("department")["salary"].transform("median")\n'
-              'hr["salary"].fillna(med)'),
-    dict(id="iv-053", day=4, topic="pandas",
-         front=".loc vs .iloc: when does the difference bite?",
-         code='df.loc[df["a"] > 0, "b"]   # labels and masks\ndf.iloc[:5, 0]             # positions',
-         text="After sorting or filtering, labels no longer match positions: `.iloc[0]` is the first row, `.loc[0]` is the row labelled 0."),
-    dict(id="iv-054", day=4, topic="pandas",
-         front="Three NaN traps: comparisons, means, groupby keys.",
-         text="`x > 0` is False for NaN, so test with `.isna()`. pandas `.mean()` skips NaN, NumPy's doesn't (use `np.nanmean`). "
-              "`groupby` drops NaN keys unless `dropna=False`."),
-    dict(id="iv-055", day=4, topic="quant",
-         front="A feature known yesterday and a label from tomorrow: which shifts?",
-         code="feat = ret.shift(1)     # yesterday's value\nlabel = ret.shift(-1)   # tomorrow's: target only",
-         text="A feature built with `shift(-1)` uses the future: lookahead."),
-    dict(id="iv-056", day=4, topic="pandas",
-         front="The top category by revenue in each region.",
-         code='orders.groupby(["region", "category"])["revenue"]\\\n'
-              '    .sum().unstack().idxmax(axis=1)'),
-    dict(id="iv-057", day=4, topic="simulation",
-         front="Bootstrap 95% confidence interval for the median of x.",
-         code="res = rng.choice(x, size=(B, len(x)))\nmeds = np.median(res, axis=1)\nnp.percentile(meds, [2.5, 97.5])"),
-    dict(id="iv-058", day=4, topic="quant",
-         front="Maximum drawdown of a daily return Series r.",
-         code="w = (1 + r).cumprod()\n(w / w.cummax() - 1).min()"),
-    dict(id="iv-059", day=4, topic="interview",
-         front="Your 30-second intro. Say it out loud.",
-         text="Applied maths and statistics master's at IP Paris; now a research intern at SAMM (Paris 1) on whether diffusion "
-              "models memorise their training data; an ICAIF paper on financial data. End with one sentence, in your own words, "
-              "on why data science at HRT. Under 30 seconds."),
-    dict(id="iv-060", day=4, topic="interview",
-         front="Two questions for the interviewer at the end.",
-         text="Pick ones you actually want answered, for example: what an intern's first weeks look like and on which data; "
-              "how data scientists and researchers work together. Avoid anything the website already says."),
-    dict(id="iv-061", day=4, topic="interview",
-         front="Your code works with 5 minutes left. What do you do?",
-         text="Run it on a tiny case you can check by hand, then an edge case (empty, NaN, ties). Say the cost "
-              "(one pass over the data, the size of the simulation matrix) and what you'd improve."),
-
-    # ---------------------------------------------------------------- day 5
-    dict(id="iv-062", day=5, topic="interview",
-         front="The pad opens. What do you say and run first?",
-         code="import numpy as np, pandas as pd\nprint(pd.__version__)",
-         text="Ask: \"Is it OK if I check the pandas docs for exact syntax?\" Then run the two lines."),
-    dict(id="iv-063", day=5, topic="interview",
-         front="Checklist at 15:30.",
-         text="Zoom updated, whole-screen sharing tested. Everything else closed, Do Not Disturb on. Charger, water, "
-              "paper and pen, quiet room. Join at 15:55: 10:00 New York = 16:00 Paris."),
-    dict(id="iv-064", day=5, topic="interview",
-         front="The interviewer says your result is wrong.",
-         text="Don't defend it. Ask which input breaks it, or print an intermediate result to see where it goes wrong, "
-              "and say what you're checking. Calm debugging scores points."),
-    dict(id="iv-065", day=5, topic="interview",
-         front="Right after the interview.",
-         text="Within the hour, write down the questions, what you answered and what you'd change: gold for the next round. "
-              "Then rest. The GRE restarts tomorrow."),
+    # ------------------------------------------------------------ day 4: interview day
+    dict(id="iv-122", day=4, topic="interview",
+         front="The first five minutes: what do you ask before typing?",
+         text="What's wrong, and since when? How is it run (by hand, cron) and where are the logs? Is "
+              "there a reference to compare with? Can I edit files, is it a git repo, which tools are "
+              "there (python3, pandas)? Then say your plan."),
+    dict(id="iv-123", day=4, topic="interview",
+         front="Before you change a file on their server...",
+         text="Say what you'll change and why, `cp f f.bak`, change **one** thing, rerun, check. "
+              "Never hand-edit the data to make the output right: fix the code."),
+    dict(id="iv-124", day=4, topic="interview",
+         front="Name ten classic pipeline bugs, fast.",
+         text="`>>` appending on reruns; headers kept when concatenating; text sort instead of `-n`; "
+              "`grep` substring matches; unquoted variables / `$(ls)` with spaces; no `set -e`; stale "
+              "file or symlink; CRLF line endings; cron environment; a missing value read as 0; "
+              "logic applied across groups; time zones; cents vs dollars; merges multiplying rows."),
+    dict(id="iv-125", day=4, topic="interview",
+         front="You fixed something. How do you prove it?",
+         text="Rerun the whole pipeline from scratch, compare with the reference, run it twice "
+              "(same result?), try another day's input, and say what check or alert would catch it "
+              "next time (row counts between steps, `set -euo pipefail`, `validate=`)."),
+    dict(id="iv-126", day=4, topic="interview",
+         front="Checklist, 30 minutes before.",
+         text="Zoom tested, **entire screen** share, video on, one monitor. Windows Terminal with an Ubuntu "
+              "tab, font enlarged (Ctrl+=). A browser tab for docs. Notifications off. Phone hotspot "
+              "ready. Water."),
+    dict(id="iv-127", day=4, topic="interview",
+         front="You've been stuck for two minutes. Now what?",
+         text="Say where you are, then go back to the data: count rows, look at five lines, compare two "
+              "steps, re-read the spec out loud. Ask a clarifying question if the expected output is "
+              "ambiguous. Silence is the only real mistake."),
 ]

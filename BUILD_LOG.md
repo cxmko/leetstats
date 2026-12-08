@@ -202,3 +202,21 @@ after an interruption. Newest entries at the bottom.
   Browser-checked at 1440 px and 390 px (CodeMirror refreshes on resize, no
   horizontal overflow).
 
+## 2026-12-08: round-2 interview deck (Linux pipeline debugging)
+
+- `content/interview.py` now holds the HRT round-2 deck: 67 cards (iv-066 to
+  iv-132) over Tue 8 to Fri 11 Dec: ssh and moving around, inspecting CSVs and
+  logs with cut/sort/uniq/awk/grep/sed, then scripts, redirects, cron,
+  symlinks, git history and Python debugging, then the method and day-of
+  checklist. The round-1 cards (iv-001 to iv-065) are retired; their review
+  history stays in the store, unused.
+- Every shell answer was run against fixtures in bash 5.2 + mawk 1.3.4 (the
+  WSL Ubuntu defaults), the pandas ones in pandas 3.0.2. Code lines are at
+  most 40 characters, which is what fits a 390 px phone without sideways
+  scrolling (12.5 px monospace).
+- Interview decks can set `lang` (`python` or `shell`, deck-wide or per card):
+  shell answers use CodeMirror's shell mode, with colours for flags and `$(...)`
+  in both themes. Markdown code fences now honour their language too.
+- `when` may be a date only (`2026-12-11`) while the interview time isn't
+  booked: the header shows the date without a time.
+

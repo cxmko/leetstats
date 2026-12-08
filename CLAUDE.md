@@ -244,7 +244,7 @@ default until two days after `when` (`#cards/interview` opens it). Card code
 is not run by the build: execute it against fixtures yourself before shipping,
 and keep code lines at 40 characters or fewer (what fits a 390 px phone). For a new interview, replace `INTERVIEW` and
 `CARDS` with fresh `iv-` ids (never reuse one). Used so far: iv-001..iv-065
-(HRT phone screen, Dec 2026), iv-066..iv-132 (HRT round 2, Linux debugging).
+(HRT phone screen, Dec 2026), iv-066..iv-133 (HRT round 2, Linux debugging).
 
 ## Gotchas learned building this
 

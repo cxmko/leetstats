@@ -316,6 +316,14 @@ tr -d '\r' < f.csv > clean.csv""",
          text="What's wrong, and since when? How is it run (by hand, cron) and where are the logs? Is "
               "there a reference to compare with? Can I edit files, is it a git repo, which tools are "
               "there (python3, pandas)? Then say your plan."),
+    dict(id="iv-133", day=4, topic="interview",
+         front="One hour. How do you spend it?",
+         text="- **0-5 min**: hello, connect, listen to the task.\n"
+              "- **5-10**: clarify, reproduce, read the entry script.\n"
+              "- **10-45**: find and fix, one bug at a time. There may be several: after about 10 minutes "
+              "stuck on one, say what you suspect, then ask for a nudge or move on.\n"
+              "- **45-55**: rerun end to end, check the output, summarise each bug.\n"
+              "- **55-60**: your questions for them."),
     dict(id="iv-123", day=4, topic="interview",
          front="Before you change a file on their server...",
          text="Say what you'll change and why, `cp f f.bak`, change **one** thing, rerun, check. "

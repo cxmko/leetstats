@@ -204,8 +204,8 @@ after an interruption. Newest entries at the bottom.
 
 ## 2026-12-08: round-2 interview deck (Linux pipeline debugging)
 
-- `content/interview.py` now holds the HRT round-2 deck: 67 cards (iv-066 to
-  iv-132) over Tue 8 to Fri 11 Dec: ssh and moving around, inspecting CSVs and
+- `content/interview.py` now holds the HRT round-2 deck: 68 cards (iv-066 to
+  iv-133) over Tue 8 to Fri 11 Dec: ssh and moving around, inspecting CSVs and
   logs with cut/sort/uniq/awk/grep/sed, then scripts, redirects, cron,
   symlinks, git history and Python debugging, then the method and day-of
   checklist. The round-1 cards (iv-001 to iv-065) are retired; their review

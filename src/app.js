@@ -1286,8 +1286,11 @@ function rateCard(r) {
 }
 
 // ---- Interview deck ------------------------------------------------------
-// Day d (1-based) unlocks IV.days[d-1]'s cards; every unlocked card is due once per calendar
-// day. "Again" sends a card to the back of today's session; "Got it" closes it until tomorrow.
+// Day d (1-based) unlocks IV.days[d-1]'s cards; every unlocked card is due once per study day.
+// A study day starts at 4 a.m. (IV_DAY_START_H), so a session after midnight still counts for the
+// evening before. "Again" sends a card to the back of today's session; "Got it" closes it until
+// tomorrow. Review state is timestamps (cs[id].last), so changing the boundary needs no migration.
+// "Go through them again" (fc.ivFrom, session only) treats every unlocked card as fresh.
 // `when` is an ISO datetime, or a plain YYYY-MM-DD when the time isn't known yet (local midnight).
 const ivDateOnly = () => /^\d{4}-\d{2}-\d{2}$/.test(IV.when);
 const ivWhen = () => new Date(ivDateOnly() ? IV.when + "T00:00:00" : IV.when);
@@ -1307,13 +1310,17 @@ function bindDeckToggle(el) {
     renderCards();
   }));
 }
-function ivDay(key = dayKey()) {
+const IV_DAY_START_H = 4;
+const ivStart = (t = now()) => startOfDay(t - IV_DAY_START_H * HOUR) + IV_DAY_START_H * HOUR;
+const ivKey = (t = now()) => dayKey(t - IV_DAY_START_H * HOUR);
+const ivT0 = () => Math.max(ivStart(), fc.ivFrom || 0);
+function ivDay(key = ivKey()) {
   let d = 1;
   IV.days.forEach((x, i) => { if (key >= x.date) d = i + 1; });
   return d;
 }
 function ivQueue() {
-  const D = ivDay(), t0 = startOfDay(), cs = S().cards;
+  const D = ivDay(), t0 = ivT0(), cs = S().cards;
   const open = IV.cards.filter((c) => c.day <= D);
   const touched = (c) => !!cs[c.id] && cs[c.id].last >= t0;
   const todo = open.filter((c) => !(touched(c) && cs[c.id].stage > 0));
@@ -1325,7 +1332,7 @@ function ivAnswerHtml(card) {
   return `${card.code ? codeBlock(card.code, card.lang) : ""}${card.html ? `<div class="note iv-note">${card.html}</div>` : ""}`;
 }
 function ivBrowseHtml(D) {
-  const cs = S().cards, t0 = startOfDay();
+  const cs = S().cards, t0 = ivT0();
   return `<div class="fc-browse"><p class="muted small">Tap a card to see its answer. Browsing doesn't count as a review.</p>${IV.days.map((d, i) => {
     const list = IV.cards.filter((c) => c.day === i + 1);
     return `<h3>${esc(d.label)}: ${esc(d.focus)} <span class="muted small">${list.length}${i + 1 > D ? " · unlocks that day" : ""}</span></h3>${list.map((c) => {
@@ -1336,12 +1343,12 @@ function ivBrowseHtml(D) {
   }).join("")}</div>`;
 }
 function renderInterview() {
-  const el = $("#view-cards"), q = ivQueue(), cs = S().cards, t0 = startOfDay();
+  const el = $("#view-cards"), q = ivQueue(), cs = S().cards, t0 = ivT0();
   const info = IV.days[q.day - 1], when = ivWhen();
   const perDay = IV.days.map((_, i) => IV.cards.filter((c) => c.day === i + 1).length);
   const card = fc.browse ? null : q.todo[0] || null;
   fc.card = card; fc.shown = false; fc.iv = true;
-  const daysTo = Math.round((startOfDay(when.getTime()) - t0) / DAY);
+  const daysTo = Math.round((startOfDay(when.getTime()) - startOfDay(ivStart())) / DAY);
   const countdown = daysTo > 1 ? `in ${daysTo} days` : daysTo === 1 ? "tomorrow" : daysTo === 0 ? "today" : "done";
   const strip = `<div class="iv-days">${IV.days.map((d, i) => `<div class="iv-day ${i + 1 < q.day ? "past" : i + 1 === q.day ? "now" : "next"}"><b>${esc(d.label)}</b><span>${esc(d.focus)}</span><small>+${perDay[i]} cards</small></div>`).join("")}</div>`;
   let body;
@@ -1351,7 +1358,8 @@ function renderInterview() {
     const next = IV.days[q.day];
     body = `<div class="fc empty"><div class="big">✓</div><h2>Done for today</h2><p>All ${q.open.length} cards unlocked so far are done. ${next
       ? `Tomorrow (${esc(next.label)}) they all come back, plus ${perDay[q.day]} new ones: ${esc(next.focus.toLowerCase())}.`
-      : "That's the whole deck."}</p></div>`;
+      : "That's the whole deck."}</p><button class="btn" id="iv-again">Go through them again</button>
+      <p class="muted small">A new study day starts at 4 a.m., so late-night sessions count for the evening before.</p></div>`;
   } else {
     const r = cs[card.id], again = r && r.last >= t0 && r.stage === 0;
     body = `<div class="fc"><div class="kind">${card.code ? "Write it" : "Say it"}<span class="tag">${esc(IV.days[card.day - 1].label)}</span>${card.topic ? `<span class="tag">${esc(card.topic)}</span>` : ""}${!r ? `<span class="new-badge">NEW</span>` : again ? `<span class="new-badge again">AGAIN</span>` : ""}</div>
@@ -1380,6 +1388,7 @@ function renderInterview() {
   $$("[data-fcmode]", el).forEach((b) => (b.onclick = () => { fc.browse = b.dataset.fcmode === "browse"; renderCards(); }));
   const rv = $("#fc-reveal"); if (rv) rv.onclick = revealCard;
   $$("[data-ivrate]", el).forEach((b) => (b.onclick = () => ivRate(b.dataset.ivrate)));
+  const ag = $("#iv-again"); if (ag) ag.onclick = () => { fc.ivFrom = now(); renderCards(); };
 }
 function ivRate(r) {
   if (!fc.card || !fc.shown || !fc.iv) return;

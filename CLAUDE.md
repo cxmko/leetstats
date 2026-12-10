@@ -237,7 +237,8 @@ an optional `lang`) and its `CARDS` (`id` `iv-NNN`, `day` = 1-based index into
 (the header then shows the date only). `lang` (`python` by default, or `shell`)
 picks the code highlighting; a card's `lang` overrides the deck's. Fronts are
 plain text (no markdown). Each day unlocks that day's cards
-and every unlocked card comes back once per calendar day ("Again" = later in
+and every unlocked card comes back once per study day (a study day starts at
+4 a.m., so a session after midnight counts for the evening before) ("Again" = later in
 the same session, "Got it" = done until tomorrow). Review state lives in
 `S().cards` under the `iv-` ids, so it syncs; the deck is the Flashcards
 default until two days after `when` (`#cards/interview` opens it). Card code

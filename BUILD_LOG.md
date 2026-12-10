@@ -220,3 +220,11 @@ after an interruption. Newest entries at the bottom.
 - `when` may be a date only (`2026-12-11`) while the interview time isn't
   booked: the header shows the date without a time.
 
+## 2026-12-10: interview deck days start at 4 a.m.
+
+- Sessions after midnight were counted for the next day (new cards unlocked
+  early, the evening's reviews looked done). A study day now runs 4 a.m. to
+  4 a.m. (`IV_DAY_START_H`); state is review timestamps, so past reviews
+  were re-sorted automatically, no migration.
+- "Done for today" has a "Go through them again" button (session only).
+
